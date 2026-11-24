@@ -1,0 +1,95 @@
+================================================================================
+FUS — CHECKLIST: CO VŠECHNO JE POTŘEBA DOPLNIT, ABY CELÝ SYSTÉM BĚŽEL 100% HLADCE
+================================================================================
+
+Systém FUS (Fucking Unicorn Software) je architektonicky a funkčně připravený
+pro všech 6 Questů:
+  1. VZ pro Treetino CZ / EU (FVE + Větrné elektrárny, překlad + Stromy V1/V2)
+  2. Potenciální zakázky z veřejných informací (10 témat, nabídka vs. katalog)
+  3. Poptávky pro Wattino (ePoptávka + AAAPoptávka, 5min časovač)
+  4. HR oddělení (min. 20 obchodníků/den napříč EU, CZ/EN One-Pager, hlášení jen odpovědí)
+  5. Sociální sítě (Instagram, LinkedIn, X, Facebook stránka — tvorba & plánování obsahu)
+  6. Granty (EU výzvy — připraveno, prozatím uzamčeno)
+
+Aby všechny moduly běžely 24/7/365 naplno a bez výpadků v produkci na `wattino.cz`,
+je potřeba doplnit následující podklady (rozděleno na to, co dodáte VY a co IT):
+
+================================================================================
+ČÁST A — CO DODÁTE VY (PODKLADY & PDF DOKUMENTY — ZADÁVÁ SE PŘÍMO V /nastaveni)
+================================================================================
+
+[ ] 1. FINÁLNÍ PDF KATALOG TREETINO
+       - Nahrát na web (např. https://www.treetino.eu/katalog-treetino-2026.pdf)
+       - Vložit odkaz do webového rozhraní FUS -> Nastavení -> TREETINO_CATALOG_URL.
+       - Používá Quest 02 (Potenciální zakázky), když obec/firma nemá vyčíslený výkon (kW).
+
+[ ] 2. ČESKÝ ONE-PAGER PRO OBCHODNÍKY (PDF)
+       - 1stránkové shrnutí pro české a slovenské obchodníky (produkt, provize, podpora FUS).
+       - Nahrát na web a vložit odkaz do FUS -> Nastavení -> HR_ONEPAGER_CS_URL.
+
+[ ] 3. ANGLICKÝ ONE-PAGER PRO ZAHRANIČNÍ OBCHODNÍKY (PDF)
+       - Anglická verze One-Pageru pro obchodníky v DE, AT, PL, FR, NL, ES, IT atd.
+       - Nahrát na web a vložit odkaz do FUS -> Nastavení -> HR_ONEPAGER_EN_URL.
+
+[ ] 4. KONTROLA OBCHODNÍHO PODPISU A NOTIFIKAČNÍHO E-MAILU
+       - Ověřit, že všechny odpovědi od klientů i obchodníků (HR) mají chodit na
+         `info@wattino.eu` (případně změnit v /nastaveni -> NOTIFY_EMAIL).
+       - Zkontrolovat kontaktní telefon (`+420 730 587 857`) a jméno v podpisu.
+
+================================================================================
+ČÁST B — CO DOPLNÍ IT EXPERT (SERVER, E-MAIL DELIVERABILITY & API KLÍČE)
+================================================================================
+
+[ ] 1. NASAZENÍ NA SERVER 194.145.180.69 (DOMÉNA WATTINO.CZ)
+       - DNS A-záznamy pro `wattino.cz` a `www.wattino.cz` už jsou nastavené na
+         `194.145.180.69`.
+       - Rozbalit ZIP do `/opt/wattino-lead-bot` a spustit `sudo bash install_vps.sh`.
+       - Skript nastaví Docker (24/7), Nginx reverse proxy a HTTPS certifikát.
+
+[ ] 2. E-MAILOVÁ DORUČITELNOST (SPF / DKIM / DMARC) + DEDIKOVANÁ HR SCHRÁNKA
+       - Protože FUS bude denně rozesílat min. 20 HR e-mailů napříč EU + nabídky
+         na VZ a koncepce, doporučujeme:
+         a) Zkontrolovat SPF, DKIM a DMARC u domény `wattino.eu` (Seznam Email Profi).
+         b) Ideálně zřídit separátní odesílací schránku pro HR a cold-outreach
+            (např. `hr@treetino.eu` nebo `expansion@treetino.eu`), aby se neovlivnila
+            reputace hlavní provozní schránky `portaly@wattino.eu`.
+
+[ ] 3. NAPOJENÍ SYSTÉMU CENOVÝCH NABÍDEK TREETINO NA REST API
+       - Čtení zakázek:  GET  https://wattino.cz/api/v1/leads?brand=Treetino
+       - Zápis PDF/ceny: POST https://wattino.cz/api/v1/leads/{id}/link-quote
+
+[ ] 4. AI API KLÍČ PRO ŽIVÉ PŘEKLADY A PERSONALIZACI (DOPORUČENO)
+       - Do `.env` doplnit `GEMINI_API_KEY` nebo `OPENAI_API_KEY`.
+       - Umožní plně živé překlady libovolných nových evropských VZ (DE, FR, PL, ES, IT...)
+         do češtiny i generování nabídek v rodném jazyce zadavatele bez šablonových limitů.
+
+[ ] 5. ZDROJ ŽIVÝCH B2B KONTAKTŮ PRO HR ODDĚLENÍ A WEB RADAR (DOPORUČENO)
+       - Pro plně automatické denní doplňování 20+ čerstvých e-mailů B2B obchodníků
+         napříč EU a kontaktů na energetiky obcí/firem napojit jeden z B2B zdrojů:
+         * Apollo.io API (nebo Hunter.io / Lusha) pro EU obchodníky z oboru Solar/Wind/B2B Sales
+         * Případně pravidelný CSV import z LinkedIn Sales Navigatoru do tabulky `hr_candidates`
+         * Pro české obce a firmy (Web Radar): napojení na Hlídač státu API / Registr smluv / ARES.
+
+[ ] 6. VOLITELNĚ: AUTO-PUBLIKACE NA SOCIÁLNÍ SÍTĚ (INSTAGRAM, LINKEDIN, X, FB)
+       - Tvorba textů, hashtagů, vizuálních zadání a 1-klik kopírování na `/social`
+         funguje okamžitě bez jakýchkoliv API klíčů.
+       - Pokud budete chtít, aby FUS po kliknutí na „Schválit“ příspěvky rovnou
+         sám publikoval přes API, stačí v `/nastaveni` doplnit:
+         * `META_ACCESS_TOKEN` (Meta Graph API — Instagram Business + Facebook stránka)
+         * `LINKEDIN_ACCESS_TOKEN` (LinkedIn Marketing / Share API)
+         * `X_API_KEY` (X / Twitter API v2)
+
+[ ] 7. VOLITELNĚ: OKAMŽITÉ MOBILNÍ NOTIFIKACE NA TELEGRAM / WHATSAPP
+       - E-mailový alarm na `info@wattino.eu` funguje okamžitě bez dalšího nastavení.
+       - Pokud budete chtít navíc okamžitou zprávu na Telegram při odpovědi klienta
+         nebo obchodníka z HR, stačí do `.env` doplnit `TELEGRAM_BOT_TOKEN` a `TELEGRAM_CHAT_ID`.
+
+================================================================================
+SHRNUTÍ — VŠE OSTATNÍ JE UŽ HOTOVÉ A FUNKČNÍ
+================================================================================
+- Databáze SQLite (`leads.db` vč. tabulky `hr_candidates`) je připravená.
+- Přihlášení na `portaly@wattino.eu`, `ePoptávka.cz` a `AAAPoptávka.cz` jsou v `.env`.
+- Chytrý konfigurátor Stromů Treetino V1 (49,8 kW) a V2 (12 kW) je hotový.
+- Interaktivní modrá mapa ČR/EU s barevným rozlišením (Modrá/Černá/Žlutá) běží.
+- 5denní automatický follow-up běží v `scheduler.py`.
+================================================================================

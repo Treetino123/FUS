@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  lead-bot:
+    build: .
+    container_name: wattino-lead-bot
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - ./leads.db:/app/leads.db
+      - ./.sessions:/app/.sessions
+    ports:
+      - "8080:8080"

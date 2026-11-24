@@ -1,0 +1,165 @@
+================================================================================
+ZPRÁVA PRO IT — NASAZENÍ PLATFORMY "FUS — FUCKING UNICORN SOFTWARE" NA WATTINO.CZ
++ NAPOJENÍ AUTOMATICKÝCH CENOVÝCH NABÍDEK A KATALOGU TREETINO
+================================================================================
+
+Ahoj,
+
+v tomto balíčku Ti posílám hotový, plně funkční autonomní systém:
+
+    FUS — Fucking Unicorn Software (24/7/365 AI Lead, Tender, Web Radar & Grant Engine)
+
+celý v čistém, přehledném industriálním designu (Šedá / Bílá / Černá / Modrá)
+s minimem textu, horním menu pro jednotlivé Questy a interaktivní mapou
+všech oslovených veřejných zakázek, potenciálních zakázek a poptávek.
+
+Ve složce `wattino-lead-bot/ukazky_obrazovek/` najdeš i 5 aktuálních snímků
+obrazovek, jak přesně celý systém a mapa vypadají.
+
+================================================================================
+1. PŘEHLED MENU A JEDNOTLIVÝCH QUESTŮ V SYSTÉMU FUS
+================================================================================
+
+HLAVNÍ STRÁNKA (/) — PŘEHLED & INTERAKTIVNÍ MAPA:
+- Stručný přehled 4 hlavních Questů (minimum textu, přehledná čísla).
+- Detailní interaktivní mapa (ČR + EU) v moderním modrém tónu, kde jsou barevně
+  odlišené všechny oslovené lokality:
+  * MODŘE (#2563eb) = VZ pro Treetino CZ / EU (výběrová řízení na FVE a Větrné)
+  * ČERNĚ (#09090b) = Potenciální zakázky z veřejných informací (obce, města, firmy)
+  * ŽLUTĚ (#facc15) = Poptávky pro Wattino (soukromé poptávky z ePoptávka / AAA)
+- Nad mapou lze jedním kliknutím filtrovat jednotlivé kategorie nebo přepínat
+  pohled `Detail ČR` / `Celá EU`, a po kliknutí na bod se zobrazí vizitka zakázky.
+
+--------------------------------------------------------------------------------
+QUEST 01: VZ PRO TREETINO CZ / EU (/?brand=Treetino) — FVE I VĚTRNÉ ELEKTRÁRNY
+--------------------------------------------------------------------------------
+- Pod Treetino spadají VEŠKERÁ VÝBĚROVÁ ŘÍZENÍ A VEŘEJNÉ ZAKÁZKY (jak na FVE /
+  fotovoltaiku, tak na větrné elektrárny / VTE) z celé Evropské unie (TED API) a ČR.
+- DVOJJAZYČNÝ REŽIM (ORIGINÁL + ČEŠTINA):
+  Pokud je výběrové řízení ze zahraničí (DE, AT, PL, SK, FR atd.):
+  1. Systém uloží a zobrazí ORIGINÁLNÍ TEXT ZADÁNÍ a pod ním AUTOMATICKÝ ČESKÝ PŘEKLAD.
+  2. Systém odešle nabídku v jazyce zadavatele (např. německy/anglicky) a v dashboardu
+     u ní zobrazí jak ODESLANÝ ORIGINÁL, tak KOMPLETNÍ ČESKÝ PŘEKLAD ODESLANÉ NABÍDKY.
+- CHYTRÝ KONFIGURÁTOR STROMŮ TREETINO (treetino_configurator.py):
+  Automaticky vyčte ze zadání požadovaný výkon v kW / kWp a nakombinuje produkty
+  Treetino tak, aby náš celkový výkon pokryl jejich potřebu:
+  * Treetino Strom V1 = 49,8 kW (cca 50 kW: 13,8 kWp FVE + 36,0 kW VTE, půdorys 1 m²)
+  * Treetino Strom V2 = 12,0 kW (6,0 kWp FVE + 6,0 kW VTE, půdorys 1 m²)
+  * Treetino Větrná Turbína = 3,0 kW (rozběh od 1,8 m/s)
+  (Příklad: Poptávka na 100 kW -> systém automaticky nabídne 2× Treetino Strom V1 = 99,6 kW).
+
+--------------------------------------------------------------------------------
+QUEST 02: POTENCIÁLNÍ ZAKÁZKY Z VEŘEJNÝCH INFORMACÍ (/radar)
+--------------------------------------------------------------------------------
+- Modul `web_radar.py` permanentně prochází internet (usnesení zastupitelstev obcí
+  a měst, strategické dokumenty, průmyslové zóny, ESG zprávy a tiskové zprávy)
+  napříč 10 strategickými tématy spojenými s investicemi do energetiky:
+  1. Městské a obecní energetické koncepce (MEK / SECAP)
+  2. Komunitní energetika a energetická společenství (LEX OZE II)
+  3. Průmyslové areály & Logistická centra (střechy s nízkou statikou)
+  4. Městské EV nabíjecí huby & Smart Parkoviště (P+R)
+  5. Modernizace ČOV, vodáren, nemocnic a sportovišť (24/7 provoz)
+  6. Smart City, revitalizace náměstí, parků a veřejných prostranství
+  7. Firemní ESG strategie, dekarbonizace a snížení uhlíkové stopy
+  8. Dotace z Modernizačního fondu, OP TAK a programu KOMUNERG
+  9. Školní kampusy, univerzity a vědeckotechnické parky
+  10. Lokální mikrosítě, akumulace a ostrovní energetické systémy
+- AUTOMATICKÉ DOHLEDÁNÍ KONTAKTU A ROZHODOVACÍ LOGIKA (NABÍDKA vs. KATALOG):
+  Jakmile Web Radar zachytí relevantní záměr obce, města nebo firmy, automaticky
+  dohledá kontakt na odpovědnou osobu (starosta, městský energetik, technický/ESG ředitel)
+  a rozhodne podle dvou pravidel:
+  * PRAVIDLO A (VÝKON JE VYČÍSLEN v kW / kWp):
+    Pokud je v záměru uvedeno, jaký výkon požadují (např. 100 kW pro výrobní areál
+    nebo 50 kW pro Smart P+R parkoviště), bot automaticky nakombinuje stromy
+    Treetino V1 / V2 a rovnou odešle konkrétní cenovou a technickou nabídku.
+  * PRAVIDLO B (VÝKON ZATÍM NENÍ VYČÍSLEN):
+    Pokud obec, město či firma teprve připravuje novou energetickou koncepci a výkon
+    zatím není vyčíslen, bot automaticky odešle personalizovaný průvodní e-mail
+    s přiloženým odkazem na náš PRODUKTOVÝ KATALOG TREETINO (URL katalogu se nastavuje
+    přímo v Nastavení na `/nastaveni` nebo v `.env` přes `TREETINO_CATALOG_URL`).
+
+--------------------------------------------------------------------------------
+QUEST 03: POPTÁVKY PRO WATTINO (/?brand=Wattino)
+--------------------------------------------------------------------------------
+- Pod Wattino spadají VÝHRADNĚ soukromé poptávky od běžných lidí z poptávkových
+  portálů ePoptávka.cz a AAAPoptávka.cz (rodinné domy, elektroinstalace, soukromé FVE).
+- Systém vyčte přímý kontakt na klienta, počká 5 minut (300 s) a odešle nabídku
+  za Wattino (oficiální dodavatel pro ČEZ ESCO) z `portaly@wattino.eu`.
+
+--------------------------------------------------------------------------------
+QUEST 04: HR ODDĚLENÍ — AUTONOMNÍ NÁBOR OBCHODNÍKŮ NAPŘÍČ EU (/hr)
+--------------------------------------------------------------------------------
+- Modul `hr_recruiter.py` automaticky oslovuje alespoň 20 nových B2B obchodníků
+  denně napříč celou EU (CZ, SK, DE, AT, PL, FR, NL, ES, IT...).
+- Jazyk One-Pageru se volí automaticky podle země:
+  * CZ / SK -> Český One-Pager (`HR_ONEPAGER_CS_URL`) + český e-mail
+  * Zahraničí (EU) -> Anglický One-Pager (`HR_ONEPAGER_EN_URL`) + anglický e-mail
+- Tichý režim bez spamu: Systém nám posílá notifikaci VÝHRADNĚ tehdy, když
+  oslovený obchodník odpoví (`REPLIED`).
+
+--------------------------------------------------------------------------------
+QUEST 05: SOCIÁLNÍ SÍTĚ — INSTAGRAM, LINKEDIN, X, FACEBOOK STRÁNKA (/social)
+--------------------------------------------------------------------------------
+- Modul `social_content.py` generuje a plánuje příspěvky, hashtagy a zadání
+  vizuálů pro všechny 4 kanály:
+  * Instagram (Reels / Carousely — Treetino & Wattino)
+  * LinkedIn (B2B odborné příspěvky v CZ a EN pro starosty, firmy a investory)
+  * X / Twitter (krátké úderné posty z evropské energetiky)
+  * Facebook stránka (případové studie pro obce a domácnosti)
+- V rozhraní lze příspěvky jedním kliknutím schválit, zamítnout nebo zkopírovat.
+
+--------------------------------------------------------------------------------
+QUEST 06: GRANTY (/granty) — PŘÍPRAVA (LOCKED)
+--------------------------------------------------------------------------------
+- Připravený (prozatím uzamčený) modul pro budoucího AI Grant Bota, který vypisuje
+  aktuální evropské granty (Horizon Europe, EIC Accelerator, Innovation Fund, LIFE,
+  Modernizační fond) a u každého přehledně zobrazuje:
+  1. DO KDY JE TERMÍN (Datum uzávěrky)
+  2. O KOLIK SE HRAJE (Alokace / výše grantu v EUR)
+  3. DVĚ ROZHODOVACÍ TLAČÍTKA: [Chci se přihlásit] a [Nepřihlašovat]
+
+POZNÁMKA: Detailní seznam všeho, co je potřeba doplnit pro 100% produkční běh
+celého FUS (PDF podklady, DNS SPF/DKIM, AI/B2B API klíče), najdeš v souboru:
+    01_CO_JE_TREBA_DOPLNIT_PRO_100_PROCENTNI_BEH_FUS.txt
+
+================================================================================
+2. CO OD TEBE POTŘEBUJI UDĚLAT (2 KROKY)
+================================================================================
+
+KROK 1: NASADIT SYSTÉM FUS NA SERVER A DOMÉNU WATTINO.CZ
+--------------------------------------------------------------------------------
+- V DNS u Active24 už jsem doménu `wattino.cz` (A záznam `@` i `www`) nasměroval
+  na náš server `194.145.180.69`.
+- V balíčku je připravený `Dockerfile`, `docker-compose.yml` a automatický instalační
+  skript `install_vps.sh`.
+- Stačí rozbalit archiv na serveru (např. do `/opt/wattino-lead-bot`) a spustit:
+    sudo bash install_vps.sh
+  Skript sám nahodí Docker kontejner (běží 24/7 s `restart: always`), nastaví Nginx
+  reverse proxy pro `wattino.cz` a vygeneruje SSL certifikát (Let's Encrypt).
+
+KROK 2: NAPOJIT TVŮJ SYSTÉM CENOVÝCH NABÍDEK TREETINO PŘES REST API
+--------------------------------------------------------------------------------
+Aby se u výběrových řízení a konceptů Treetino rovnou generovaly a párovaly
+i oficiální PDF kalkulace z Tvého systému:
+
+A) Čtení zakázek a zachycených záměrů Treetino (včetně požadovaného výkonu v kW):
+   GET https://wattino.cz/api/v1/leads?brand=Treetino
+
+   V JSON odpovědi dostaneš u každého záznamu:
+   - `id`, `portal` (`ted_eu`, `cz_tender`, `web_radar`), `country`, `sector` (`FVE` / `VTE`)
+   - `title`, `description` (originál) + `title_cs`, `description_cs` (český překlad)
+   - `requested_kw` (vyčíslený požadovaný výkon v kW, nebo 0.0 pokud nebyl uveden)
+   - `recommended_config_cs` (automaticky spočítaná kombinace Stromů V1 / V2, nebo režim katalogu)
+   - `client_name`, `client_email`, `client_phone`, `contracting_authority`
+
+B) Zápis vygenerované cenové nabídky zpět k zakázce:
+   POST https://wattino.cz/api/v1/leads/{id}/link-quote
+   Content-Type: application/json
+   {
+     "external_quote_id": "TREETINO-2026-0042",
+     "quote_url": "https://nabidky.treetino.eu/pdf/TREETINO-2026-0042.pdf",
+     "quote_amount": "2 490 000 Kč bez DPH"
+   }
+
+Díky moc! Kdyby cokoliv, ozvi se.
+================================================================================
