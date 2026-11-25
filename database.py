@@ -125,11 +125,16 @@ def init_db():
             ("requested_kw", "REAL"),
             ("recommended_config_cs", "TEXT"),
             ("offer_subject_cs", "TEXT"),
-            ("offer_body_cs", "TEXT")
+            ("offer_body_cs", "TEXT"),
+            ("reply_rating", "TEXT DEFAULT ''")
         ]
         for col_name, col_type in new_cols:
             if col_name not in existing_cols:
                 cursor.execute(f"ALTER TABLE leads ADD COLUMN {col_name} {col_type}")
+
+        existing_hr_cols = [c[1] for c in cursor.execute("PRAGMA table_info(hr_candidates)").fetchall()]
+        if "reply_rating" not in existing_hr_cols:
+            cursor.execute("ALTER TABLE hr_candidates ADD COLUMN reply_rating TEXT DEFAULT ''")
 
         # Indexy
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_portal_id ON leads(portal_lead_id)")
@@ -653,3 +658,229 @@ def update_social_post_status(post_id: int, status: str):
         cursor.execute("UPDATE social_posts SET status = ? WHERE id = ?", (status.upper(), post_id))
         conn.commit()
         conn.close()
+
+
+def rate_reply(source_type: str, item_id: int, rating: str):
+    """
+    Ohodnotí odpověď klienta nebo obchodníka jednou ze 3 možností:
+    - 'INTERESTED'     = Zelená (Mají zájem)
+    - 'MAYBE'          = Oranžová (Hezké, ale...)
+    - 'NOT_INTERESTED' = Červená (Nezájem)
+    """
+    st = (source_type or "LEAD").upper()
+    rt = (rating or "").upper()
+    with _db_lock:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        if st == "HR":
+            cursor.execute("UPDATE hr_candidates SET reply_rating = ? WHERE id = ?", (rt, item_id))
+        else:
+            cursor.execute("UPDATE leads SET reply_rating = ? WHERE id = ?", (rt, item_id))
+        conn.commit()
+        conn.close()
+
+
+def get_all_replies_feed() -> List[Dict[str, Any]]:
+    """
+    Vrátí sjednocený Chat / Inbox všech příchozích odpovědí napříč všemi Questy
+    (VZ Treetino, Potenciální zakázky, Poptávky Wattino, HR oddělení).
+    """
+    with _db_lock:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        feed: List[Dict[str, Any]] = []
+
+        lead_rows = cursor.execute("""
+            SELECT * FROM leads
+            WHERE status = 'REPLIED' OR (client_reply_text IS NOT NULL AND client_reply_text != '')
+            ORDER BY id DESC
+        """).fetchall()
+        for r in lead_rows:
+            d = dict(r)
+            if d.get("portal") == "web_radar":
+                q_name = "Potenciální zakázky"
+                q_url = "/radar"
+            elif d.get("brand") == "Treetino":
+                q_name = f"VZ Treetino ({d.get('country') or 'CZ'})"
+                q_url = "/?brand=Treetino"
+            else:
+                q_name = "Poptávky Wattino"
+                q_url = "/?brand=Wattino"
+
+            feed.append({
+                "source_type": "LEAD",
+                "id": d["id"],
+                "quest_name": q_name,
+                "quest_url": q_url,
+                "sender_name": d.get("client_name") or d.get("contracting_authority") or "Zadavatel",
+                "sender_org": d.get("contracting_authority") or d.get("location") or "",
+                "sender_email": d.get("client_email") or "",
+                "sender_phone": d.get("client_phone") or "",
+                "subject": d.get("title_cs") or d.get("title") or "",
+                "our_message": (d.get("offer_body_cs") or d.get("offer_body_text") or "")[:360],
+                "reply_text": d.get("client_reply_text") or "",
+                "replied_at": (d.get("replied_at") or d.get("updated_at") or "")[:16].replace("T", " "),
+                "reply_rating": d.get("reply_rating") or "",
+            })
+
+        hr_rows = cursor.execute("""
+            SELECT * FROM hr_candidates
+            WHERE status = 'REPLIED' OR (reply_text IS NOT NULL AND reply_text != '')
+            ORDER BY id DESC
+        """).fetchall()
+        for r in hr_rows:
+            d = dict(r)
+            feed.append({
+                "source_type": "HR",
+                "id": d["id"],
+                "quest_name": f"HR oddělení ({d.get('country') or 'EU'})",
+                "quest_url": "/hr",
+                "sender_name": d.get("full_name") or "Obchodník",
+                "sender_org": f"{d.get('role_title') or ''} · {d.get('company_or_region') or ''}",
+                "sender_email": d.get("email") or "",
+                "sender_phone": d.get("phone") or "",
+                "subject": d.get("email_subject") or "HR One-Pager Treetino",
+                "our_message": (d.get("email_body") or "")[:360],
+                "reply_text": d.get("reply_text") or "",
+                "replied_at": (d.get("replied_at") or d.get("sent_at") or "")[:16].replace("T", " "),
+                "reply_rating": d.get("reply_rating") or "",
+            })
+
+        conn.close()
+        # Neohodnocené (hoří!) dáme na první místa
+        feed.sort(key=lambda x: (0 if not x["reply_rating"] else 1, x["replied_at"]), reverse=False)
+        return feed
+
+
+def get_quest_traffic_lights() -> Dict[str, Dict[str, Any]]:
+    """
+    Spočítá semafor notifikací pro každý z 6 Questů na hlavní stránce:
+    - RED    (Červená '#dc2626')  = Hoří! Máme novou neohodnocenou odpověď nebo urgentní akci.
+    - ORANGE (Oranžová '#ea580c') = Je potřeba se na to podívat (čeká na kontrolu / schválení / follow-up).
+    - GREEN  (Zelená '#16a34a')   = Vše OK a vyřešeno.
+    """
+    with _db_lock:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        def _eval_lead_quest(where_sql: str) -> Dict[str, Any]:
+            unrated_replies = cursor.execute(
+                f"SELECT COUNT(*) FROM leads WHERE ({where_sql}) AND (status = 'REPLIED' OR (client_reply_text IS NOT NULL AND client_reply_text != '')) AND (reply_rating IS NULL OR reply_rating = '')"
+            ).fetchone()[0]
+            maybe_replies = cursor.execute(
+                f"SELECT COUNT(*) FROM leads WHERE ({where_sql}) AND reply_rating = 'MAYBE'"
+            ).fetchone()[0]
+            total_replies = cursor.execute(
+                f"SELECT COUNT(*) FROM leads WHERE ({where_sql}) AND (status = 'REPLIED' OR (client_reply_text IS NOT NULL AND client_reply_text != ''))"
+            ).fetchone()[0]
+
+            if unrated_replies > 0:
+                return {
+                    "level": "RED",
+                    "color": "#dc2626",
+                    "bg": "#fef2f2",
+                    "border": "#fca5a5",
+                    "badge": f"HOŘÍ · {unrated_replies} nová odpověď",
+                    "unrated": unrated_replies,
+                    "total_replies": total_replies,
+                }
+            if maybe_replies > 0:
+                return {
+                    "level": "ORANGE",
+                    "color": "#ea580c",
+                    "bg": "#fff7ed",
+                    "border": "#fdba74",
+                    "badge": f"KE KONTROLE · {maybe_replies}× Hezké, ale…",
+                    "unrated": 0,
+                    "total_replies": total_replies,
+                }
+            return {
+                "level": "GREEN",
+                "color": "#16a34a",
+                "bg": "#f0fdf4",
+                "border": "#86efac",
+                "badge": "VŠE OK · Vyřešeno",
+                "unrated": 0,
+                "total_replies": total_replies,
+            }
+
+        tl_treetino = _eval_lead_quest("brand = 'Treetino' AND portal != 'web_radar'")
+        tl_radar = _eval_lead_quest("portal = 'web_radar'")
+        tl_wattino = _eval_lead_quest("brand = 'Wattino'")
+
+        # HR oddělení
+        hr_unrated = cursor.execute(
+            "SELECT COUNT(*) FROM hr_candidates WHERE status = 'REPLIED' AND (reply_rating IS NULL OR reply_rating = '')"
+        ).fetchone()[0]
+        hr_maybe = cursor.execute(
+            "SELECT COUNT(*) FROM hr_candidates WHERE reply_rating = 'MAYBE'"
+        ).fetchone()[0]
+        if hr_unrated > 0:
+            tl_hr = {
+                "level": "RED",
+                "color": "#dc2626",
+                "bg": "#fef2f2",
+                "border": "#fca5a5",
+                "badge": f"HOŘÍ · {hr_unrated} odpovědi obchodníků",
+                "unrated": hr_unrated,
+            }
+        elif hr_maybe > 0:
+            tl_hr = {
+                "level": "ORANGE",
+                "color": "#ea580c",
+                "bg": "#fff7ed",
+                "border": "#fdba74",
+                "badge": f"KE KONTROLE · {hr_maybe}× k dořešení",
+                "unrated": 0,
+            }
+        else:
+            tl_hr = {
+                "level": "GREEN",
+                "color": "#16a34a",
+                "bg": "#f0fdf4",
+                "border": "#86efac",
+                "badge": "VŠE OK · Vyřešeno",
+                "unrated": 0,
+            }
+
+        # Sociální sítě
+        soc_pending = cursor.execute(
+            "SELECT COUNT(*) FROM social_posts WHERE status = 'READY_FOR_APPROVAL'"
+        ).fetchone()[0]
+        if soc_pending > 0:
+            tl_social = {
+                "level": "ORANGE",
+                "color": "#ea580c",
+                "bg": "#fff7ed",
+                "border": "#fdba74",
+                "badge": f"KE SCHVÁLENÍ · {soc_pending} postů čeká",
+                "unrated": soc_pending,
+            }
+        else:
+            tl_social = {
+                "level": "GREEN",
+                "color": "#16a34a",
+                "bg": "#f0fdf4",
+                "border": "#86efac",
+                "badge": "VŠE OK · Plán schválen",
+                "unrated": 0,
+            }
+
+        tl_grants = {
+            "level": "GREEN",
+            "color": "#16a34a",
+            "bg": "#f0fdf4",
+            "border": "#86efac",
+            "badge": "VŠE OK · Připraveno",
+            "unrated": 0,
+        }
+
+        conn.close()
+        return {
+            "VZ_TREETINO": tl_treetino,
+            "RADAR": tl_radar,
+            "WATTINO": tl_wattino,
+            "HR": tl_hr,
+            "SOCIAL": tl_social,
+            "GRANTS": tl_grants,
+        }

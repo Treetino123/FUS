@@ -718,6 +718,137 @@ def _save_env_dict(data: Dict[str, str]):
             f.write(f'{k}="{v}"\n')
 
 
+def _render_reply_evaluation_box(
+    source_type: str,
+    item_id: int,
+    reply_text: str,
+    current_rating: str,
+    return_url: str = "/",
+    sender_label: str = "Odpověď",
+) -> str:
+    """Vykreslí evidovanou odpověď + 3 barevná tlačítka hodnocení (Zelená / Oranžová / Červená)."""
+    if not reply_text:
+        return ""
+
+    rt = (current_rating or "").upper()
+    if rt == "INTERESTED":
+        status_chip = '<span style="background:#16a34a; color:#ffffff; padding:2px 8px; border-radius:4px; font-size:10.5px; font-weight:700;">ZELENÁ · MAJÍ ZÁJEM (VYŘEŠENO)</span>'
+        border_col = "#16a34a"
+        bg_col = "#f0fdf4"
+    elif rt == "MAYBE":
+        status_chip = '<span style="background:#ea580c; color:#ffffff; padding:2px 8px; border-radius:4px; font-size:10.5px; font-weight:700;">ORANŽOVÁ · HEZKÉ, ALE… (KE KONTROLE)</span>'
+        border_col = "#ea580c"
+        bg_col = "#fff7ed"
+    elif rt == "NOT_INTERESTED":
+        status_chip = '<span style="background:#dc2626; color:#ffffff; padding:2px 8px; border-radius:4px; font-size:10.5px; font-weight:700;">ČERVENÁ · NEZÁJEM (UZAVŘENO)</span>'
+        border_col = "#dc2626"
+        bg_col = "#fef2f2"
+    else:
+        status_chip = '<span style="background:#dc2626; color:#ffffff; padding:2px 8px; border-radius:4px; font-size:10.5px; font-weight:700;">HOŘÍ · ČEKÁ NA VAŠE OHODNOCENÍ</span>'
+        border_col = "#dc2626"
+        bg_col = "#fef2f2"
+
+    btn_g_style = "background:#16a34a; color:#ffffff; border:2px solid #14532d;" if rt == "INTERESTED" else "background:#ffffff; color:#15803d; border:1.5px solid #16a34a;"
+    btn_o_style = "background:#ea580c; color:#ffffff; border:2px solid #7c2d12;" if rt == "MAYBE" else "background:#ffffff; color:#c2410c; border:1.5px solid #ea580c;"
+    btn_r_style = "background:#dc2626; color:#ffffff; border:2px solid #7f1d1d;" if rt == "NOT_INTERESTED" else "background:#ffffff; color:#b91c1c; border:1.5px solid #dc2626;"
+
+    return f"""
+    <div style="margin-top:8px; padding:10px 12px; border-radius:7px; background:{bg_col}; border:1px solid {border_col}; border-left:4px solid {border_col};">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:5px;">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:#09090b;">💬 {sender_label}</span>
+            {status_chip}
+        </div>
+        <div style="font-size:12.5px; color:#09090b; line-height:1.45; font-weight:500; margin-bottom:8px;">
+            „{reply_text}“
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-size:11px; font-weight:600; color:#52525b; margin-right:2px;">Ohodnotit případ:</span>
+            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                <input type="hidden" name="source_type" value="{source_type}">
+                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="rating" value="INTERESTED">
+                <input type="hidden" name="return_url" value="{return_url}">
+                <button type="submit" style="{btn_g_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
+                    ● Mají zájem
+                </button>
+            </form>
+            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                <input type="hidden" name="source_type" value="{source_type}">
+                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="rating" value="MAYBE">
+                <input type="hidden" name="return_url" value="{return_url}">
+                <button type="submit" style="{btn_o_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
+                    ● Hezké, ale...
+                </button>
+            </form>
+            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                <input type="hidden" name="source_type" value="{source_type}">
+                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="rating" value="NOT_INTERESTED">
+                <input type="hidden" name="return_url" value="{return_url}">
+                <button type="submit" style="{btn_r_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
+                    ● Nezájem
+                </button>
+            </form>
+        </div>
+    </div>
+    """
+
+
+def _build_social_graphic_svg(post: Dict[str, Any], large: bool = False) -> str:
+    """Vygeneruje vizuální grafiku (SVG kartu) pro náhled postu na sociální sítě."""
+    brand = post.get("brand") or "Treetino"
+    platform = (post.get("platform") or "LINKEDIN").upper()
+    topic = (post.get("topic") or "").replace('"', "&quot;")
+    short_topic = topic.split("]")[-1].strip() if "]" in topic else topic
+    if len(short_topic) > 54:
+        short_topic = short_topic[:52] + "…"
+
+    is_treetino = brand == "Treetino"
+    bg_main = "#09090b" if is_treetino else "#1e293b"
+    accent = "#2563eb" if is_treetino else "#facc15"
+    accent_txt = "#ffffff" if is_treetino else "#09090b"
+    badge_txt = "TREETINO · SMART ENERGY TREE" if is_treetino else "WATTINO · ČEZ ESCO PARTNER"
+    metric_left = "49,8 kW" if "49,8" in topic or "50 kW" in topic or "V1" in topic else ("99,6 kW" if "100 kW" in topic else "24 / 7")
+    metric_sub = "Půdorys pouze 1 m² · FVE + Vítr" if is_treetino else "Fotovoltaika & Elektro na klíč"
+    h_px = 290 if large else 155
+
+    return f"""
+    <svg viewBox="0 0 600 320" width="100%" height="{h_px}" style="display:block; background:{bg_main}; border-radius:6px;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <pattern id="grid_{post['id']}" width="30" height="30" patternUnits="userSpaceOnUse">
+                <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+            </pattern>
+        </defs>
+        <rect width="600" height="320" fill="url(#grid_{post['id']})" />
+        <circle cx="490" cy="155" r="105" fill="{accent}" fill-opacity="0.16" stroke="{accent}" stroke-width="1.5" stroke-dasharray="5,5"/>
+        <circle cx="490" cy="155" r="68" fill="{accent}" fill-opacity="0.26" />
+        <!-- Architektonický symbol stromu / soláru -->
+        <line x1="490" y1="225" x2="490" y2="120" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+        <line x1="490" y1="155" x2="455" y2="125" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+        <line x1="490" y1="145" x2="525" y2="115" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="490" cy="108" r="14" fill="{accent}" stroke="#ffffff" stroke-width="2.5"/>
+        <circle cx="452" cy="122" r="10" fill="{accent}" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="528" cy="112" r="10" fill="{accent}" stroke="#ffffff" stroke-width="2"/>
+        <rect x="462" y="225" width="56" height="8" rx="3" fill="{accent}"/>
+
+        <!-- Horní štítek -->
+        <rect x="28" y="26" width="235" height="24" rx="4" fill="{accent}"/>
+        <text x="38" y="42" fill="{accent_txt}" font-family="Inter, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1">{badge_txt}</text>
+
+        <!-- Hlavní metrika -->
+        <text x="28" y="118" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="52" font-weight="700">{metric_left}</text>
+        <text x="28" y="146" fill="#93c5fd" font-family="Inter, sans-serif" font-size="14" font-weight="600">{metric_sub}</text>
+
+        <!-- Téma postu -->
+        <line x1="28" y1="176" x2="365" y2="176" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+        <text x="28" y="206" fill="#f4f4f5" font-family="Inter, sans-serif" font-size="14.5" font-weight="700">{short_topic}</text>
+        <text x="28" y="232" fill="#a1a1aa" font-family="JetBrains Mono, monospace" font-size="11">{platform} · {post.get('scheduled_for') or ''} · {post.get('language') or 'CS'}</text>
+        <text x="28" y="292" fill="#71717a" font-family="JetBrains Mono, monospace" font-size="10.5">www.treetino.eu  |  www.wattino.eu</text>
+    </svg>
+    """
+
+
 def _render_page(active_tab: str, content_html: str) -> bytes:
     tabs = [
         "{{TAB_ACTIVE_DASHBOARD}}",
@@ -812,6 +943,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 })
             except Exception as e:
                 return self._send_json(400, {"error": str(e)})
+
+        if path == "/api/rate-reply":
+            content_length = int(self.headers.get("Content-Length", 0))
+            post_data = self.rfile.read(content_length).decode("utf-8")
+            params = urllib.parse.parse_qs(post_data)
+            source_type = params.get("source_type", ["LEAD"])[0]
+            item_id = int(params.get("item_id", ["0"])[0])
+            rating = params.get("rating", ["INTERESTED"])[0]
+            return_url = params.get("return_url", ["/"])[0]
+            if item_id > 0:
+                from database import rate_reply
+                rate_reply(source_type, item_id, rating)
+            self.send_response(303)
+            self.send_header("Location", return_url)
+            self.end_headers()
+            return
 
         if path == "/social/action":
             content_length = int(self.headers.get("Content-Length", 0))
@@ -956,6 +1103,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             }
 
             soc_rows = []
+            modal_payloads = {}
             for p in posts:
                 plat_name, plat_cls = platform_labels.get(p["platform"], (p["platform"], "badge-gray"))
                 st_name, st_cls = status_labels.get(p["status"], (p["status"], "badge-gray"))
@@ -964,9 +1112,57 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 full_copy_text = (p.get("caption") or "") + "\n\n" + (p.get("hashtags") or "")
                 escaped_js = json.dumps(full_copy_text, ensure_ascii=False)
 
+                inline_svg = _build_social_graphic_svg(p, large=False)
+                large_svg = _build_social_graphic_svg(p, large=True)
+
+                avatar_bg = "#2563eb" if p["brand"] == "Treetino" else "#facc15"
+                avatar_fg = "#ffffff" if p["brand"] == "Treetino" else "#09090b"
+                avatar_init = "TR" if p["brand"] == "Treetino" else "WA"
+                handle_str = "@treetino.eu" if p["brand"] == "Treetino" else "@wattino.eu"
+
+                modal_payloads[str(p["id"])] = {
+                    "id": p["id"],
+                    "platform": plat_name,
+                    "brand": p["brand"],
+                    "handle": handle_str,
+                    "avatar_bg": avatar_bg,
+                    "avatar_fg": avatar_fg,
+                    "avatar_init": avatar_init,
+                    "topic": p.get("topic") or "",
+                    "caption": p.get("caption") or "",
+                    "hashtags": p.get("hashtags") or "",
+                    "scheduled_for": p.get("scheduled_for") or "",
+                    "status_label": st_name,
+                    "svg": large_svg,
+                }
+
+                preview_card_html = f"""
+                <div style="border:1px solid #d4d4d8; border-radius:8px; background:#ffffff; overflow:hidden; width:290px; box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+                    <div style="padding:8px 10px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #f4f4f5;">
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <span style="width:22px; height:22px; border-radius:50%; background:{avatar_bg}; color:{avatar_fg}; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:700;">{avatar_init}</span>
+                            <div>
+                                <div style="font-size:11px; font-weight:700; color:#09090b; line-height:1.1;">{p['brand']} Official</div>
+                                <div style="font-size:9.5px; color:#71717a;">{plat_name} · {handle_str}</div>
+                            </div>
+                        </div>
+                        <span class="badge {plat_cls}" style="font-size:9.5px; padding:2px 6px;">{p['platform']}</span>
+                    </div>
+                    <div style="padding:6px; background:#09090b; cursor:pointer;" onclick="openSocialModal('{p['id']}')">
+                        {inline_svg}
+                    </div>
+                    <div style="padding:8px 10px; border-top:1px solid #f4f4f5; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+                        <span style="font-size:10px; color:#52525b; font-weight:600;">♥ To se líbí · 💬 Komentář · ↗ Sdílet</span>
+                        <button type="button" onclick="openSocialModal('{p['id']}')" style="background:#09090b; color:#ffffff; border:none; padding:4px 9px; border-radius:4px; font-size:10.5px; font-weight:600; cursor:pointer;">
+                            🔍 Zvětšit náhled
+                        </button>
+                    </div>
+                </div>
+                """
+
                 soc_rows.append(f"""
                 <tr>
-                    <td style="white-space:nowrap; width:215px;">
+                    <td style="white-space:nowrap; width:185px;">
                         <span class="badge {plat_cls}">{plat_name}</span>
                         <div style="margin-top:5px;">
                             <span class="badge {brand_cls}">{p['brand']}</span>
@@ -975,6 +1171,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         <div style="margin-top:6px;">
                             <span class="badge {st_cls}">{st_name}</span>
                         </div>
+                        <div style="margin-top:8px; font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:600; color:#52525b;">
+                            📅 {p.get('scheduled_for') or '—'}
+                        </div>
+                    </td>
+                    <td style="width:305px;">
+                        {preview_card_html}
                     </td>
                     <td>
                         <div class="lead-title">{p.get('topic') or ''}</div>
@@ -984,29 +1186,35 @@ class DashboardHandler(BaseHTTPRequestHandler):
                             <strong>Vizuál / Média:</strong> {p.get('media_brief') or ''}
                         </div>
                     </td>
-                    <td style="white-space:nowrap; width:140px; font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:600; color:#09090b;">
-                        {p.get('scheduled_for') or '—'}
-                    </td>
-                    <td style="white-space:nowrap; text-align:right; width:295px;">
+                    <td style="white-space:nowrap; text-align:right; width:250px;">
+                        <div style="margin-bottom:6px;">
+                            <button type="button" onclick="openSocialModal('{p['id']}')" style="width:100%; background:#eff6ff; color:#1d4ed8; border:1px solid #2563eb; padding:7px 10px; border-radius:5px; font-size:11.5px; font-weight:700; cursor:pointer;">
+                                🔍 Zvětšit náhled postu
+                            </button>
+                        </div>
                         <form method="POST" action="/social/action" style="display:inline;">
                             <input type="hidden" name="post_id" value="{p['id']}">
                             <input type="hidden" name="status" value="SCHEDULED">
-                            <button type="submit" style="background:#2563eb; color:#ffffff; border:none; padding:6px 10px; border-radius:5px; font-size:11.5px; font-weight:600; cursor:pointer;">Odsouhlasit</button>
+                            <button type="submit" style="background:#16a34a; color:#ffffff; border:none; padding:6px 10px; border-radius:5px; font-size:11.5px; font-weight:600; cursor:pointer;">Odsouhlasit</button>
                         </form>
-                        <form method="POST" action="/social/action" style="display:inline; margin-left:4px;">
+                        <form method="POST" action="/social/action" style="display:inline; margin-left:3px;">
                             <input type="hidden" name="post_id" value="{p['id']}">
                             <input type="hidden" name="action" value="PUBLISH_NOW">
-                            <button type="submit" style="background:#09090b; color:#ffffff; border:none; padding:6px 10px; border-radius:5px; font-size:11.5px; font-weight:600; cursor:pointer;">Postnout hned</button>
+                            <button type="submit" style="background:#09090b; color:#ffffff; border:none; padding:6px 9px; border-radius:5px; font-size:11.5px; font-weight:600; cursor:pointer;">Postnout hned</button>
                         </form>
-                        <form method="POST" action="/social/action" style="display:inline; margin-left:4px;">
-                            <input type="hidden" name="post_id" value="{p['id']}">
-                            <input type="hidden" name="status" value="REJECTED">
-                            <button type="submit" style="background:#f4f4f5; color:#52525b; border:1px solid #d4d4d8; padding:6px 8px; border-radius:5px; font-size:11px; font-weight:500; cursor:pointer;">Zamítnout</button>
-                        </form>
-                        <button type="button" onclick='navigator.clipboard.writeText({escaped_js}); this.innerText="OK";' style="background:#ffffff; color:#09090b; border:1px solid #d4d4d8; padding:6px 8px; border-radius:5px; font-size:11px; font-weight:500; margin-left:4px; cursor:pointer;">Kopírovat</button>
+                        <div style="margin-top:5px;">
+                            <form method="POST" action="/social/action" style="display:inline;">
+                                <input type="hidden" name="post_id" value="{p['id']}">
+                                <input type="hidden" name="status" value="REJECTED">
+                                <button type="submit" style="background:#f4f4f5; color:#52525b; border:1px solid #d4d4d8; padding:5px 8px; border-radius:5px; font-size:11px; font-weight:500; cursor:pointer;">Zamítnout</button>
+                            </form>
+                            <button type="button" onclick='navigator.clipboard.writeText({escaped_js}); this.innerText="OK";' style="background:#ffffff; color:#09090b; border:1px solid #d4d4d8; padding:5px 8px; border-radius:5px; font-size:11px; font-weight:500; margin-left:4px; cursor:pointer;">Kopírovat text</button>
+                        </div>
                     </td>
                 </tr>
                 """)
+
+            modal_json = json.dumps(modal_payloads, ensure_ascii=False)
 
             social_html = f"""
             <div class="page-bar">
@@ -1065,10 +1273,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 <table>
                     <thead>
                         <tr>
-                            <th>Síť / Značka / Stav</th>
+                            <th>Síť / Značka / Termín</th>
+                            <th>Vizuální náhled postu</th>
                             <th>Týdenní téma, Text příspěvku, Hashtagy & Vizuální zadání</th>
-                            <th>Plán auto-publikace</th>
-                            <th style="text-align:right;">Odsouhlasení & Publikace</th>
+                            <th style="text-align:right;">Náhled & Odsouhlasení</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1076,6 +1284,67 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     </tbody>
                 </table>
             </div>
+
+            <!-- MODÁLNÍ OKNO PRO ZVĚTŠENÝ NÁHLED POSTU NA SOCIÁLNÍ SÍTĚ -->
+            <div id="social-zoom-modal" onclick="if(event.target===this)closeSocialModal()" style="display:none; position:fixed; inset:0; background:rgba(9,9,11,0.78); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+                <div style="background:#ffffff; border:1px solid #d4d4d8; border-radius:12px; max-width:640px; width:100%; max-height:92vh; overflow-y:auto; box-shadow:0 20px 50px rgba(0,0,0,0.45);">
+                    <div style="padding:14px 18px; border-bottom:1px solid #e4e4e7; display:flex; align-items:center; justify-content:space-between; background:#09090b; color:#ffffff;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span id="m-avatar" style="width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700;">TR</span>
+                            <div>
+                                <div id="m-title" style="font-size:13.5px; font-weight:700;">Treetino Official</div>
+                                <div id="m-sub" style="font-size:11px; color:#a1a1aa;">LinkedIn · Plán publikace</div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="closeSocialModal()" style="background:#27272a; color:#ffffff; border:1px solid #3f3f46; padding:5px 11px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer;">✕ Zavřít náhled</button>
+                    </div>
+                    <div id="m-svg-box" style="padding:12px; background:#09090b;"></div>
+                    <div style="padding:18px 20px;">
+                        <div id="m-topic" style="font-size:14.5px; font-weight:700; color:#09090b; margin-bottom:8px;"></div>
+                        <div id="m-caption" style="white-space:pre-line; font-size:13.5px; color:#27272a; line-height:1.55;"></div>
+                        <div id="m-hashtags" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:#2563eb; margin-top:12px; font-weight:600;"></div>
+                    </div>
+                    <div style="padding:12px 20px; border-top:1px solid #e4e4e7; background:#f8fafc; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                        <span style="font-size:12px; color:#52525b; font-weight:600;">♥ To se mi líbí &nbsp;·&nbsp; 💬 Komentovat &nbsp;·&nbsp; ↗ Sdílet příspěvek</span>
+                        <div style="display:flex; gap:6px;">
+                            <form method="POST" action="/social/action" style="display:inline;">
+                                <input type="hidden" name="post_id" id="m-approve-id" value="">
+                                <input type="hidden" name="status" value="SCHEDULED">
+                                <button type="submit" style="background:#16a34a; color:#ffffff; border:none; padding:7px 14px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">✓ Odsouhlasit k publikaci</button>
+                            </form>
+                            <form method="POST" action="/social/action" style="display:inline;">
+                                <input type="hidden" name="post_id" id="m-publish-id" value="">
+                                <input type="hidden" name="action" value="PUBLISH_NOW">
+                                <button type="submit" style="background:#09090b; color:#ffffff; border:none; padding:7px 14px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">Postnout hned</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <script>
+                const SOCIAL_POSTS = {modal_json};
+                function openSocialModal(pid) {{
+                    const p = SOCIAL_POSTS[String(pid)];
+                    if (!p) return;
+                    const av = document.getElementById('m-avatar');
+                    av.style.background = p.avatar_bg;
+                    av.style.color = p.avatar_fg;
+                    av.innerText = p.avatar_init;
+                    document.getElementById('m-title').innerText = p.brand + ' Official (' + p.platform + ')';
+                    document.getElementById('m-sub').innerText = p.handle + ' · Plán: ' + p.scheduled_for + ' · ' + p.status_label;
+                    document.getElementById('m-svg-box').innerHTML = p.svg;
+                    document.getElementById('m-topic').innerText = p.topic;
+                    document.getElementById('m-caption').innerText = p.caption;
+                    document.getElementById('m-hashtags').innerText = p.hashtags;
+                    document.getElementById('m-approve-id').value = p.id;
+                    document.getElementById('m-publish-id').value = p.id;
+                    document.getElementById('social-zoom-modal').style.display = 'flex';
+                }}
+                function closeSocialModal() {{
+                    document.getElementById('social-zoom-modal').style.display = 'none';
+                }}
+            </script>
             """
             self.wfile.write(_render_page("{{TAB_ACTIVE_SOCIAL}}", social_html))
             return
@@ -1127,14 +1396,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
                 reply_block = ""
                 if is_replied and c.get("reply_text"):
-                    reply_block = f"""
-                    <div style="margin-top:6px; padding:8px 12px; border-radius:6px; background:#eff6ff; border-left:3px solid #2563eb; font-size:12.5px; color:#09090b;">
-                        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; color:#1d4ed8; margin-bottom:2px;">
-                            Odpověď obchodníka (Automaticky přeposláno na {Config.NOTIFY_EMAIL})
-                        </div>
-                        {c['reply_text']}
-                    </div>
-                    """
+                    reply_block = _render_reply_evaluation_box(
+                        source_type="HR",
+                        item_id=c["id"],
+                        reply_text=c["reply_text"],
+                        current_rating=c.get("reply_rating") or "",
+                        return_url="/hr",
+                        sender_label=f"Odpověď obchodníka ({c.get('country') or 'EU'})",
+                    )
 
                 email_preview = f"""
                 <details style="margin-top:6px;">
@@ -1287,6 +1556,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     </details>
                     """
 
+                radar_reply_block = _render_reply_evaluation_box(
+                    source_type="LEAD",
+                    item_id=rd["id"],
+                    reply_text=rd.get("client_reply_text") or "",
+                    current_rating=rd.get("reply_rating") or "",
+                    return_url="/radar",
+                    sender_label=f"Odpověď ({rd.get('contracting_authority') or ''})",
+                )
+
                 radar_rows.append(f"""
                 <tr>
                     <td style="white-space:nowrap; width:160px;">
@@ -1298,6 +1576,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         <div class="lead-title">{rd.get('title') or ''}</div>
                         <div class="lead-desc">{rd.get('description') or ''}</div>
                         <div class="config-box">{rd.get('recommended_config_cs') or ''}</div>
+                        {radar_reply_block}
                         {offer_preview}
                     </td>
                     <td style="width:250px;">
@@ -1595,12 +1874,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
         status_map = stats.get("status", {})
         country_map = stats.get("countries", {})
 
-        # 1. HLAVNÍ STRÁNKA (/): STRUČNÝ PŘEHLED + INTERAKTIVNÍ BAREVNĚ ROZLIŠENÁ MAPA
+        # 1. HLAVNÍ STRÁNKA (/): STRUČNÝ PŘEHLED + SEMAFOR NOTIFIKACÍ + CHAT ODPOVĚDÍ + MAPA
         if not brand_filter and not sector_filter and not country_filter:
             conn.close()
-            from database import get_hr_stats, get_social_stats
+            from database import get_hr_stats, get_social_stats, get_quest_traffic_lights, get_all_replies_feed
             hr_stats = get_hr_stats()
             soc_stats = get_social_stats()
+            tl = get_quest_traffic_lights()
+            replies_feed = get_all_replies_feed()
 
             # Připravíme body pro mapu (JSON)
             map_points = []
@@ -1702,10 +1983,123 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
             map_points_json = json.dumps(map_points, ensure_ascii=False)
 
+            def _tl_pill(q_key: str) -> str:
+                info = tl.get(q_key, {"color": "#16a34a", "badge": "VŠE OK"})
+                return f"""
+                <div style="margin-top:10px; padding:5px 9px; border-radius:5px; background:{info['color']}; color:#ffffff; font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:space-between; letter-spacing:0.02em;">
+                    <span>● {info['badge']}</span>
+                    <span>→</span>
+                </div>
+                """
+
+            # Vykreslíme položky do živého Chatu & Evidence odpovědí
+            chat_items_html = []
+            unrated_total = sum(1 for r in replies_feed if not r.get("reply_rating"))
+            for rep in replies_feed:
+                rt = (rep.get("reply_rating") or "").upper()
+                if rt == "INTERESTED":
+                    card_border = "#16a34a"
+                    card_bg = "#f0fdf4"
+                    rt_badge = '<span style="background:#16a34a; color:#ffffff; padding:3px 9px; border-radius:4px; font-size:11px; font-weight:700;">ZELENÁ · MAJÍ ZÁJEM</span>'
+                elif rt == "MAYBE":
+                    card_border = "#ea580c"
+                    card_bg = "#fff7ed"
+                    rt_badge = '<span style="background:#ea580c; color:#ffffff; padding:3px 9px; border-radius:4px; font-size:11px; font-weight:700;">ORANŽOVÁ · HEZKÉ, ALE…</span>'
+                elif rt == "NOT_INTERESTED":
+                    card_border = "#dc2626"
+                    card_bg = "#fef2f2"
+                    rt_badge = '<span style="background:#dc2626; color:#ffffff; padding:3px 9px; border-radius:4px; font-size:11px; font-weight:700;">ČERVENÁ · NEZÁJEM</span>'
+                else:
+                    card_border = "#dc2626"
+                    card_bg = "#fff5f5"
+                    rt_badge = '<span style="background:#dc2626; color:#ffffff; padding:3px 9px; border-radius:4px; font-size:11px; font-weight:700;">🔥 HOŘÍ · NOVÁ ODPOVĚĎ K OHODNOCENÍ</span>'
+
+                phone = rep.get("sender_phone") or ""
+                clean_phone = "".join(c for c in phone if c.isdigit() or c == "+")
+                phone_link = f'<a href="tel:{clean_phone}" class="call-link" style="margin-top:0;">{ICON_PHONE_SVG}<span>{clean_phone}</span></a>' if clean_phone else ""
+
+                btn_g = "background:#16a34a; color:#ffffff; border:2px solid #14532d;" if rt == "INTERESTED" else "background:#ffffff; color:#15803d; border:1.5px solid #16a34a;"
+                btn_o = "background:#ea580c; color:#ffffff; border:2px solid #7c2d12;" if rt == "MAYBE" else "background:#ffffff; color:#c2410c; border:1.5px solid #ea580c;"
+                btn_r = "background:#dc2626; color:#ffffff; border:2px solid #7f1d1d;" if rt == "NOT_INTERESTED" else "background:#ffffff; color:#b91c1c; border:1.5px solid #dc2626;"
+
+                chat_items_html.append(f"""
+                <div style="background:{card_bg}; border:1.5px solid {card_border}; border-left:5px solid {card_border}; border-radius:8px; padding:14px 16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <a href="{rep['quest_url']}" class="badge badge-black" style="text-decoration:none;">{rep['quest_name']}</a>
+                            <span style="font-size:13.5px; font-weight:700; color:#09090b;">{rep['sender_name']}</span>
+                            <span style="font-size:12px; color:#52525b;">({rep['sender_org']})</span>
+                            {phone_link}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:#52525b;">{rep['replied_at']}</span>
+                            {rt_badge}
+                        </div>
+                    </div>
+
+                    <!-- Bublina s textem odpovědi klienta / obchodníka -->
+                    <div style="background:#ffffff; border:1px solid #d4d4d8; border-radius:7px; padding:10px 14px; margin-bottom:10px;">
+                        <div style="font-size:11px; font-weight:700; color:#2563eb; margin-bottom:3px;">
+                            Předmět: {rep['subject']} · E-mail: {rep['sender_email']}
+                        </div>
+                        <div style="font-size:13px; color:#09090b; font-weight:500; line-height:1.5;">
+                            💬 „{rep['reply_text']}“
+                        </div>
+                    </div>
+
+                    <!-- 3 Tlačítka pro ohodnocení případu (Zelená / Oranžová / Červená) -->
+                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span style="font-size:11.5px; font-weight:700; color:#09090b; margin-right:4px;">Ohodnotit odpověď:</span>
+                            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                                <input type="hidden" name="source_type" value="{rep['source_type']}">
+                                <input type="hidden" name="item_id" value="{rep['id']}">
+                                <input type="hidden" name="rating" value="INTERESTED">
+                                <input type="hidden" name="return_url" value="/#chat-odpovedi">
+                                <button type="submit" style="{btn_g} padding:5px 12px; border-radius:5px; font-size:11.5px; font-weight:700; cursor:pointer;">
+                                    ● Zelená: Mají zájem
+                                </button>
+                            </form>
+                            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                                <input type="hidden" name="source_type" value="{rep['source_type']}">
+                                <input type="hidden" name="item_id" value="{rep['id']}">
+                                <input type="hidden" name="rating" value="MAYBE">
+                                <input type="hidden" name="return_url" value="/#chat-odpovedi">
+                                <button type="submit" style="{btn_o} padding:5px 12px; border-radius:5px; font-size:11.5px; font-weight:700; cursor:pointer;">
+                                    ● Oranžová: Hezké, ale...
+                                </button>
+                            </form>
+                            <form method="POST" action="/api/rate-reply" style="display:inline;">
+                                <input type="hidden" name="source_type" value="{rep['source_type']}">
+                                <input type="hidden" name="item_id" value="{rep['id']}">
+                                <input type="hidden" name="rating" value="NOT_INTERESTED">
+                                <input type="hidden" name="return_url" value="/#chat-odpovedi">
+                                <button type="submit" style="{btn_r} padding:5px 12px; border-radius:5px; font-size:11.5px; font-weight:700; cursor:pointer;">
+                                    ● Červená: Nezájem
+                                </button>
+                            </form>
+                        </div>
+                        <a href="{rep['quest_url']}" style="font-size:12px; font-weight:600; color:#2563eb; text-decoration:none;">Otevřít v Questu →</a>
+                    </div>
+                </div>
+                """)
+
             home_html = f"""
-            <!-- 1. STRUČNÝ PŘEHLED QUESTŮ (4 KARTY, MINIMUM TEXTU) -->
+            <!-- LEGENDA SEMAFORU NOTIFIKACÍ -->
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px; background:#ffffff; border:1px solid #d4d4d8; border-radius:8px; padding:10px 16px;">
+                <div style="font-size:12.5px; font-weight:700; color:#09090b;">
+                    Semafor notifikací jednotlivých Questů:
+                </div>
+                <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:12px; font-weight:600;">
+                    <span style="display:inline-flex; align-items:center; gap:6px; color:#16a34a;"><span style="width:10px; height:10px; border-radius:50%; background:#16a34a; display:inline-block;"></span>Zelená = Vše OK a vyřešeno</span>
+                    <span style="display:inline-flex; align-items:center; gap:6px; color:#ea580c;"><span style="width:10px; height:10px; border-radius:50%; background:#ea580c; display:inline-block;"></span>Oranžová = Potřeba zkontrolovat</span>
+                    <span style="display:inline-flex; align-items:center; gap:6px; color:#dc2626;"><span style="width:10px; height:10px; border-radius:50%; background:#dc2626; display:inline-block;"></span>Červená = Hoří! Nová odpověď k řešení</span>
+                </div>
+            </div>
+
+            <!-- 1. STRUČNÝ PŘEHLED QUESTŮ SE SEMAFOREM NOTIFIKACÍ (ZELENÁ / ORANŽOVÁ / ČERVENÁ) -->
             <div class="quest-cards">
-                <a href="/?brand=Treetino" class="q-card">
+                <a href="/?brand=Treetino" class="q-card" style="border-top:4px solid {tl['VZ_TREETINO']['color']}; background:{tl['VZ_TREETINO']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label"><span class="q-dot" style="background:#2563eb;"></span>QUEST 01</span>
                         <span class="q-num">{treetino_tenders_cnt}</span>
@@ -1713,21 +2107,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div>
                         <div class="q-name">VZ pro Treetino CZ / EU</div>
                         <div class="q-meta">{treetino_fve_cnt}× FVE · {treetino_vte_cnt}× Větrné</div>
+                        {_tl_pill('VZ_TREETINO')}
                     </div>
                 </a>
 
-                <a href="/radar" class="q-card">
+                <a href="/radar" class="q-card" style="border-top:4px solid {tl['RADAR']['color']}; background:{tl['RADAR']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label"><span class="q-dot" style="background:#09090b;"></span>QUEST 02</span>
                         <span class="q-num">{radar_cnt}</span>
                     </div>
                     <div>
-                        <div class="q-name">Potenciální zakázky z veřejných informací</div>
+                        <div class="q-name">Potenciální zakázky</div>
                         <div class="q-meta">Obce, města & firmy (Nabídka / Katalog)</div>
+                        {_tl_pill('RADAR')}
                     </div>
                 </a>
 
-                <a href="/?brand=Wattino" class="q-card">
+                <a href="/?brand=Wattino" class="q-card" style="border-top:4px solid {tl['WATTINO']['color']}; background:{tl['WATTINO']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label"><span class="q-dot" style="background:#facc15; border:1.5px solid #09090b;"></span>QUEST 03</span>
                         <span class="q-num">{wattino_private_cnt}</span>
@@ -1735,10 +2131,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div>
                         <div class="q-name">Poptávky pro Wattino</div>
                         <div class="q-meta">Soukromé poptávky (ePoptávka / AAA)</div>
+                        {_tl_pill('WATTINO')}
                     </div>
                 </a>
 
-                <a href="/hr" class="q-card">
+                <a href="/hr" class="q-card" style="border-top:4px solid {tl['HR']['color']}; background:{tl['HR']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label"><span class="q-dot" style="background:#52525b;"></span>QUEST 04</span>
                         <span class="q-num">{hr_stats['sent_today']}<span style="font-size:13px; color:#71717a;">/den</span></span>
@@ -1746,10 +2143,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div>
                         <div class="q-name">HR oddělení (EU)</div>
                         <div class="q-meta">{hr_stats['replied']} odpovědi · CZ/EN One-Pager</div>
+                        {_tl_pill('HR')}
                     </div>
                 </a>
 
-                <a href="/social" class="q-card">
+                <a href="/social" class="q-card" style="border-top:4px solid {tl['SOCIAL']['color']}; background:{tl['SOCIAL']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label"><span class="q-dot" style="background:#2563eb;"></span>QUEST 05</span>
                         <span class="q-num">{soc_stats['total']}</span>
@@ -1757,10 +2155,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div>
                         <div class="q-name">Sociální sítě</div>
                         <div class="q-meta">IG · LinkedIn · X · FB stránka</div>
+                        {_tl_pill('SOCIAL')}
                     </div>
                 </a>
 
-                <a href="/granty" class="q-card">
+                <a href="/granty" class="q-card" style="border-top:4px solid {tl['GRANTS']['color']}; background:{tl['GRANTS']['bg']};">
                     <div class="q-card-top">
                         <span class="q-dot-label">{ICON_LOCK_SVG} QUEST 06</span>
                         <span class="q-num">5</span>
@@ -1768,8 +2167,27 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div>
                         <div class="q-name">Granty</div>
                         <div class="q-meta">EU výzvy · Uzamčeno</div>
+                        {_tl_pill('GRANTS')}
                     </div>
                 </a>
+            </div>
+
+            <!-- 2. ŽIVÝ CHAT & EVIDENCE PŘÍCHOZÍCH ODPOVĚDÍ (S 3-BAREVNÝM HODNOCENÍM PŘÍPADU) -->
+            <div id="chat-odpovedi" class="table-card" style="margin-bottom:18px; border:1.5px solid {'#dc2626' if unrated_total > 0 else '#d4d4d8'};">
+                <div class="table-header-bar" style="background:#09090b; color:#ffffff;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <span style="font-size:14px; font-weight:700;">💬 Živý Chat & Evidence příchozích odpovědí ({len(replies_feed)})</span>
+                        <span style="background:{'#dc2626' if unrated_total > 0 else '#16a34a'}; color:#ffffff; padding:3px 9px; border-radius:4px; font-size:11px; font-weight:700;">
+                            {f'HOŘÍ: {unrated_total} čeká na vaše ohodnocení' if unrated_total > 0 else 'Všechny odpovědi vyhodnoceny'}
+                        </span>
+                    </div>
+                    <div style="font-size:11.5px; color:#a1a1aa;">
+                        Každou odpověď ohodnoťte: <strong style="color:#4ade80;">Zelená (Mají zájem)</strong> · <strong style="color:#fb923c;">Oranžová (Hezké, ale...)</strong> · <strong style="color:#f87171;">Červená (Nezájem)</strong>
+                    </div>
+                </div>
+                <div style="padding:14px 16px; display:flex; flex-direction:column; gap:12px;">
+                    {''.join(chat_items_html) if chat_items_html else '<div style="color:#52525b; font-size:13px;">Zatím žádné příchozí odpovědi.</div>'}
+                </div>
             </div>
 
             <!-- 2. INTERAKTIVNÍ MAPA VŠECH OSLOVENÝCH ZAKÁZEK A POPTÁVEK (BAREVNĚ ROZLIŠENO) -->
@@ -2046,6 +2464,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     </details>
                     """
 
+            lead_reply_eval_block = _render_reply_evaluation_box(
+                source_type="LEAD",
+                item_id=l_dict["id"],
+                reply_text=l_dict.get("client_reply_text") or "",
+                current_rating=l_dict.get("reply_rating") or "",
+                return_url=f"/?brand={l_dict.get('brand') or 'Treetino'}",
+                sender_label=f"Odpověď zadavatele / klienta ({country_code})",
+            )
+
             badge_cls = "badge-blue" if status == "OFFER_SENT" else "badge-gray"
             rows.append(f"""
             <tr>
@@ -2061,6 +2488,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     <div class="lead-desc">{orig_desc[:160]}</div>
                     {translation_block}
                     {treetino_config_block}
+                    {lead_reply_eval_block}
                     {offer_preview_block}
                 </td>
                 <td style="width:240px;">
