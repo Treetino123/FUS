@@ -20,8 +20,19 @@ obrazovek, jak přesně celý systém a mapa vypadají.
 1. PŘEHLED MENU A JEDNOTLIVÝCH QUESTŮ V SYSTÉMU FUS
 ================================================================================
 
-HLAVNÍ STRÁNKA (/) — PŘEHLED & INTERAKTIVNÍ MAPA:
-- Stručný přehled 4 hlavních Questů (minimum textu, přehledná čísla).
+HLAVNÍ STRÁNKA (/) — PŘEHLED, SEMAFOR NOTIFIKACÍ, ŽIVÝ CHAT ODPOVĚDÍ & MAPA:
+- Stručný přehled všech 6 Questů se SEMAFOROVÝM SYSTÉMEM NOTIFIKACÍ:
+  * ZELENÁ (#16a34a)   = Vše OK a vyřešeno
+  * ORANŽOVÁ (#ea580c) = Potřeba zkontrolovat (položky „Hezké, ale…“ nebo posty ke schválení)
+  * ČERVENÁ (#dc2626)  = Hoří! Přišla nová odpověď od klienta/obchodníka čekající na reakci
+- ŽIVÝ CHAT & EVIDENCE PŘÍCHOZÍCH ODPOVĚDÍ (`/#chat-odpovedi` + uvnitř každého Questu):
+  * Zobrazuje každou příchozí odpověď klienta nebo obchodníka včetně celého textu
+    odpovědi, telefonu a e-mailu.
+  * U každé odpovědi jsou 3 hodnotící tlačítka:
+    - ZELENÁ:   [Mají zájem]
+    - ORANŽOVÁ: [Hezké, ale...]
+    - ČERVENÁ:  [Nezájem]
+  * Po ohodnocení případu se semafor daného Questu automaticky přepočítá.
 - Detailní interaktivní mapa (ČR + EU) v moderním modrém tónu, kde jsou barevně
   odlišené všechny oslovené lokality:
   * MODŘE (#2563eb) = VZ pro Treetino CZ / EU (výběrová řízení na FVE a Větrné)
@@ -100,13 +111,17 @@ QUEST 04: HR ODDĚLENÍ — AUTONOMNÍ NÁBOR OBCHODNÍKŮ NAPŘÍČ EU (/hr)
 --------------------------------------------------------------------------------
 QUEST 05: SOCIÁLNÍ SÍTĚ — INSTAGRAM, LINKEDIN, X, FACEBOOK STRÁNKA (/social)
 --------------------------------------------------------------------------------
-- Modul `social_content.py` generuje a plánuje příspěvky, hashtagy a zadání
-  vizuálů pro všechny 4 kanály:
+- Modul `social_content.py` vždy připraví kompletní Měsíční Content Plán
+  (Týden 1 až Týden 4 = 16 příspěvků na měsíc) pro všechny 4 kanály:
   * Instagram (Reels / Carousely — Treetino & Wattino)
   * LinkedIn (B2B odborné příspěvky v CZ a EN pro starosty, firmy a investory)
   * X / Twitter (krátké úderné posty z evropské energetiky)
   * Facebook stránka (případové studie pro obce a domácnosti)
-- V rozhraní lze příspěvky jedním kliknutím schválit, zamítnout nebo zkopírovat.
+- U každého postu je přímo v tabulce VIZUÁLNÍ NÁHLED PŘÍSPĚVKU + tlačítko
+  `🔍 Zvětšit náhled postu` (otevře velký modální náhled celého postu).
+- Po kliknutí na `Odsouhlasit` (nebo `Odsouhlasit celý měsíc k auto-publikaci`)
+  systém příspěvky v naplánovaný čas automaticky publikuje (případně tlačítkem
+  `Postnout hned` okamžitě).
 
 --------------------------------------------------------------------------------
 QUEST 06: GRANTY (/granty) — PŘÍPRAVA (LOCKED)
