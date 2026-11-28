@@ -97,8 +97,8 @@ def cmd_test_telegram():
 
 def cmd_dashboard():
     """Spustí webový dashboard pro prohlížení v prohlížeči."""
-    from web_dashboard import start_dashboard
-    start_dashboard(8080)
+    from web_dashboard import run_dashboard_server
+    run_dashboard_server()
 
 
 def main():

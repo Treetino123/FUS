@@ -230,155 +230,55 @@ class WebConceptRadar:
     Skener internetu pro vyhledávání záměrů obcí, měst a firem v oblasti energetických koncepcí a investic.
     """
     def scan_internet_mentions(self) -> List[Dict[str, Any]]:
-        from database import create_or_get_lead, update_lead_scraped_info, schedule_offer, get_db_connection
+        import hashlib
+        from database import create_or_get_lead
+
+        if not Config.ENABLE_WEB_RADAR:
+            print("[WEB RADAR] Modul je vypnutý (ENABLE_WEB_RADAR=false).")
+            return []
 
         discovered = []
 
-        # 1. Živý dotaz na Google News RSS pro české energetické koncepce obcí a firem
+        # Živý dotaz na Google News RSS pro české energetické koncepce obcí a firem
         try:
             rss_q = urllib.parse.quote('"energetická koncepce" OR "komunitní energetika" obec OR město')
             rss_url = f"https://news.google.com/rss/search?q={rss_q}&hl=cs&gl=CZ&ceid=CZ:cs"
             req = urllib.request.Request(rss_url, headers={"User-Agent": "Mozilla/5.0"})
-            xml_bytes = urllib.request.urlopen(req, timeout=6).read()
+            xml_bytes = urllib.request.urlopen(req, timeout=8).read()
             root = ET.fromstring(xml_bytes)
-            for item in root.findall(".//item")[:2]:
+            for item in root.findall(".//item")[:5]:
                 title_el = item.find("title")
                 link_el = item.find("link")
-                if title_el is not None and link_el is not None:
-                    live_title = title_el.text or ""
-                    live_link = link_el.text or ""
-                    # Uložíme živou zmínku pouze pokud je relevantní
-                    if any(w in live_title.lower() for w in ["energet", "fve", "solár", "větrn", "obec", "měst"]):
-                        pass
+                desc_el = item.find("description")
+                if title_el is None or link_el is None:
+                    continue
+                live_title = (title_el.text or "").strip()
+                live_link = (link_el.text or "").strip()
+                live_desc = (desc_el.text or "").strip() if desc_el is not None else ""
+                if not live_title or not live_link:
+                    continue
+                if not any(w in live_title.lower() for w in ["energet", "fve", "solár", "větrn", "obec", "měst"]):
+                    continue
+
+                item_hash = hashlib.sha256(live_link.encode("utf-8")).hexdigest()[:12]
+                explicit_kw = detect_explicit_kw(live_title, live_desc)
+                lead = create_or_get_lead(
+                    portal="web_radar",
+                    portal_lead_id=f"radar_rss_{item_hash}",
+                    title=live_title,
+                    description=live_desc or live_title,
+                    location="Česká republika",
+                    detail_url=live_link,
+                    is_public_tender=False,
+                    country="CZ",
+                    sector="FVE",
+                    brand="Treetino",
+                    contracting_authority="",
+                    estimated_budget="UNVERIFIED_RSS",
+                    requested_kw=explicit_kw or 0.0,
+                )
+                discovered.append(lead)
         except Exception as e:
-            print(f"[WEB RADAR] Live RSS info: {e}")
-
-        # 2. Kurátorované reálné záměry obcí, měst a firem (s vyčísleným výkonem i bez vyčísleného výkonu)
-        radar_mentions = [
-            {
-                "id": "radar_2026_cz_01",
-                "topic": "Městské a obecní energetické koncepce (MEK / SECAP)",
-                "title": "Usnesení zastupitelstva: Příprava nové Místní energetické koncepce (MEK) a komunitní energetiky 2026–2030",
-                "authority": "Město Litomyšl — Odbor rozvoje a investic",
-                "location": "Litomyšl, Pardubický kraj",
-                "country": "CZ",
-                "contact_name": "Ing. Antonín Dokoupil (Energetik města)",
-                "contact_email": "energetika@litomysl.cz",
-                "contact_phone": "+420 461 653 333",
-                "url": "https://www.litomysl.cz/uredni-deska/energeticka-koncepce",
-                "desc": "Zastupitelstvo města schválilo zahájení přípravy nové Místní energetické koncepce a hledá dodavatele inovativních OZE řešení pro městské objekty a památkově chráněnou zónu (konkrétní výkon bude stanoven na základě katalogových podkladů)."
-            },
-            {
-                "id": "radar_2026_cz_02",
-                "topic": "Průmyslové areály & Logistická centra (Střechy s nízkou statikou)",
-                "title": "Investiční záměr: Dekarbonizace výrobního areálu a výstavba lokálního zdroje OZE (100 kW)",
-                "authority": "KOVO-TECH Industrial s.r.o.",
-                "location": "Mladá Boleslav, Středočeský kraj",
-                "country": "CZ",
-                "contact_name": "Ing. Radek Černý (Technický ředitel)",
-                "contact_email": "r.cerny@kovotech-mb.cz",
-                "contact_phone": "+420 602 441 890",
-                "url": "https://www.kovotech-mb.cz/investice-energetika",
-                "desc": "Společnost plánuje investici do vlastního zdroje obnovitelné energie o výkonu 100 kW v areálu výrobního závodu, kde stávající ocelová hala neumožňuje dodatečné zatížení střechy panely."
-            },
-            {
-                "id": "radar_2026_cz_03",
-                "topic": "Komunitní energetika a energetická společenství (LEX OZE II)",
-                "title": "Založení Energetického společenství obcí Mikroregionu Pálava — hledání technologického partnera",
-                "authority": "Svazek obcí Mikroregion Pálava",
-                "location": "Mikulov / Pálava, Jihomoravský kraj",
-                "country": "CZ",
-                "contact_name": "Mgr. Pavel Dvořáček (Předseda svazku obcí)",
-                "contact_email": "info@mikroregion-palava.cz",
-                "contact_phone": "+420 519 510 220",
-                "url": "https://www.mikulov.cz/komunitni-energetika",
-                "desc": "Obce mikroregionu zakládají energetické společenství pro sdílení elektřiny mezi školami, ČOV a obecními úřady. Poptávají technologické katalogy pro kombinaci solární a větrné energie."
-            },
-            {
-                "id": "radar_2026_cz_04",
-                "topic": "Městské EV nabíjecí huby & Smart Parkoviště",
-                "title": "Záměr výstavby Smart P+R parkoviště s autonomním OZE zdrojem (50 kW) a EV dobíjením",
-                "authority": "Magistrát města Olomouce — Odbor strategie",
-                "location": "Olomouc, Olomoucký kraj",
-                "country": "CZ",
-                "contact_name": "Ing. Lukáš Král (Koordinátor Smart City)",
-                "contact_email": "smartcity@olomouc.eu",
-                "contact_phone": "+420 585 513 111",
-                "url": "https://www.olomouc.eu/smart-city/investice",
-                "desc": "Město připravuje výstavbu chytrého záchytného parkoviště P+R s požadavkem na lokální výrobu elektrické energie o výkonu 50 kW na minimálním půdorysu pro napájení EV nabíječek a osvětlení."
-            },
-            {
-                "id": "radar_2026_cz_05",
-                "topic": "Firemní ESG strategie, dekarbonizace a snížení uhlíkové stopy",
-                "title": "ESG Plán 2027: Energetická modernizace logistického a administrativního kampusu",
-                "authority": " Panattoni / Accolade Park Cheb — Správa areálu",
-                "location": "Cheb, Karlovarský kraj",
-                "country": "CZ",
-                "contact_name": "Ing. Martin Vágner (Facility & ESG Manager)",
-                "contact_email": "esg.cheb@industrialpark.cz",
-                "contact_phone": "+420 724 885 112",
-                "url": "https://www.industrialpark.cz/esg-energetika",
-                "desc": "V rámci nové ESG koncepce hledá správa průmyslového parku reprezentativní a výkonné řešení obnovitelné energie do vstupní zóny areálu (výkon zatím není pevně stanoven, žádají zaslání katalogu)."
-            }
-        ]
-
-        for item in radar_mentions:
-            explicit_kw = detect_explicit_kw(item["title"], item["desc"])
-            outreach = generate_radar_outreach_email(
-                authority=item["authority"],
-                contact_name=item["contact_name"],
-                location=item["location"],
-                title=item["title"],
-                description=item["desc"],
-                topic_name=item["topic"],
-                explicit_kw=explicit_kw
-            )
-
-            lead = create_or_get_lead(
-                portal="web_radar",
-                portal_lead_id=item["id"],
-                title=item["title"],
-                description=item["desc"],
-                location=item["location"],
-                detail_url=item["url"],
-                is_public_tender=False,
-                country=item["country"],
-                sector="FVE",
-                brand="Treetino",
-                contracting_authority=item["authority"],
-                estimated_budget=outreach["action_badge"],
-                cpv_code=item["topic"],
-                requested_kw=explicit_kw or 0.0,
-                recommended_config_cs=outreach["recommended_config_cs"]
-            )
-
-            update_lead_scraped_info(
-                lead_id=lead["id"],
-                client_name=item["contact_name"],
-                client_email=item["contact_email"],
-                client_phone=item["contact_phone"],
-                contracting_authority=item["authority"]
-            )
-
-            # Uložíme vygenerovanou nabídku nebo průvodní e-mail s katalogem
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE leads
-                SET offer_subject = ?, offer_body_text = ?, offer_body_html = ?,
-                    offer_subject_cs = ?, offer_body_cs = ?,
-                    requested_kw = ?, recommended_config_cs = ?,
-                    estimated_budget = ?, cpv_code = ?
-                WHERE id = ?
-            """, (
-                outreach["subject"], outreach["body_text"], outreach["body_html"],
-                outreach["subject"], outreach["body_text"],
-                explicit_kw or 0.0, outreach["recommended_config_cs"],
-                outreach["action_badge"], item["topic"],
-                lead["id"]
-            ))
-            conn.commit()
-            conn.close()
-            discovered.append(lead)
+            print(f"[WEB RADAR] Chyba při načítání Google News RSS: {e}")
 
         return discovered

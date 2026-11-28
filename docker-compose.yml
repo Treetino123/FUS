@@ -11,4 +11,4 @@ services:
       - ./leads.db:/app/leads.db
       - ./.sessions:/app/.sessions
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"

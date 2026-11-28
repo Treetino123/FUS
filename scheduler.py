@@ -2,9 +2,16 @@
 Jádro plánování a koordinace úloh (Scheduler)
 Řídí celý proces: čtení pošty -> scraping kontaktu -> odpočet 5 minut -> odeslání -> kontrola odpovědí.
 """
+import logging
 import time
 from datetime import datetime, timedelta
 from typing import Dict, Any
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("fus.scheduler")
 
 from config import Config
 from database import (
@@ -165,7 +172,10 @@ class Coordinator:
             return
 
         for lead in due_list:
-            print(f"[COORDINATOR] Odesílám naplánovanou nabídku pro #{lead['id']} ({lead['client_email']})...")
+            # Idempotency guard: ověříme aktuální stav přímo v DB, aby nedošlo k dvojímu odeslání
+            if lead.get("status") != "OFFER_SCHEDULED":
+                continue
+            logger.info("Odesílám naplánovanou nabídku pro #%s (%s)...", lead["id"], lead["client_email"])
             success = self.mailer.send_offer(
                 to_email=lead["client_email"],
                 subject=lead["offer_subject"],
@@ -176,9 +186,9 @@ class Coordinator:
 
             if success:
                 mark_offer_sent(lead["id"])
-                print(f"[COORDINATOR] Nabídka #{lead['id']} úspěšně odeslána!")
+                logger.info("Nabídka #%s úspěšně zpracována (DRY_RUN=%s).", lead["id"], Config.DRY_RUN)
             else:
-                mark_lead_error(lead["id"], "Chyba při odesílání e-mailu přes SMTP.")
+                mark_lead_error(lead["id"], "Chyba při odesílání e-mailu přes SMTP nebo dosažen rate limit.")
 
     def process_due_follow_ups(self):
         """Krok 4: Kontrola a odeslání automatických připomenutí po 5 dnech bez odpovědi."""
@@ -228,20 +238,23 @@ class Coordinator:
         while True:
             now = time.time()
 
-            # 0. Periodické vyhledávání veřejných zakázek v EU (TED API), Web Radaru a HR oddělení (>= 20 obchodníků/den)
+            # 0. Periodické vyhledávání veřejných zakázek v EU (TED API), Web Radaru a HR oddělení dle feature flagů
             if now - last_tender_scan >= 3600:
-                try:
-                    tender_scanner.scan_eu_tenders(limit=15)
-                except Exception as e:
-                    print(f"[COORDINATOR] Chyba při skenování EU tendrů: {e}")
-                try:
-                    web_radar.scan_internet_mentions()
-                except Exception as e:
-                    print(f"[COORDINATOR] Chyba při skenování Web Radaru: {e}")
-                try:
-                    hr_recruiter.run_daily_eu_outreach()
-                except Exception as e:
-                    print(f"[COORDINATOR] Chyba při běhu HR oddělení: {e}")
+                if Config.ENABLE_TENDER_SCANNER:
+                    try:
+                        tender_scanner.scan_eu_tenders(limit=15)
+                    except Exception as e:
+                        print(f"[COORDINATOR] Chyba při skenování EU tendrů: {e}")
+                if Config.ENABLE_WEB_RADAR:
+                    try:
+                        web_radar.scan_internet_mentions()
+                    except Exception as e:
+                        print(f"[COORDINATOR] Chyba při skenování Web Radaru: {e}")
+                if Config.ENABLE_HR_MODULE:
+                    try:
+                        hr_recruiter.run_daily_eu_outreach()
+                    except Exception as e:
+                        print(f"[COORDINATOR] Chyba při běhu HR oddělení: {e}")
                 last_tender_scan = now
 
             # 1. Kontrola nových e-mailů s poptávkami
@@ -253,10 +266,11 @@ class Coordinator:
             # 2. Kontrola časovače odeslání (každých cca 10 sekund) + publikace odsouhlasených příspěvků na sítě
             self.process_due_offers()
             self.process_due_follow_ups()
-            try:
-                SocialPublisher.process_due_approved_posts()
-            except Exception as e:
-                print(f"[COORDINATOR] Chyba při auto-publikaci na sociální sítě: {e}")
+            if Config.ENABLE_SOCIAL_MODULE:
+                try:
+                    SocialPublisher.process_due_approved_posts()
+                except Exception as e:
+                    print(f"[COORDINATOR] Chyba při auto-publikaci na sociální sítě: {e}")
 
             # 3. Kontrola odpovědí klientů
             if now - last_reply_poll >= Config.REPLY_CHECK_INTERVAL_SECONDS:

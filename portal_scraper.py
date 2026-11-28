@@ -182,9 +182,19 @@ class PortalScraper:
                     result["success"] = True
                     print(f"[EPOPTAVKA] Úspěšně získáno: Jméno={result['client_name']}, Tel={result['client_phone']}, E-mail={result['client_email']}")
                 else:
-                    print(f"[EPOPTAVKA] Nepodařilo se vyčíst telefon ani e-mail z {detail_url}")
+                    debug_shot = COOKIES_DIR / f"debug_epoptavka_{int(os.times().elapsed * 1000)}.png"
+                    try:
+                        page.screenshot(path=str(debug_shot), full_page=True)
+                        print(f"[EPOPTAVKA] Nepodařilo se vyčíst kontakt z {detail_url} (screenshot: {debug_shot})")
+                    except Exception:
+                        print(f"[EPOPTAVKA] Nepodařilo se vyčíst telefon ani e-mail z {detail_url}")
 
             except Exception as e:
+                debug_shot = COOKIES_DIR / f"debug_epoptavka_err_{int(os.times().elapsed * 1000)}.png"
+                try:
+                    page.screenshot(path=str(debug_shot), full_page=True)
+                except Exception:
+                    pass
                 print(f"[EPOPTAVKA] Chyba při scrapování: {e}")
             finally:
                 browser.close()

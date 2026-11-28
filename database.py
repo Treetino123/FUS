@@ -12,9 +12,11 @@ _db_lock = threading.Lock()
 
 
 def get_db_connection():
-    """Vrátí spojení do databáze s row_factory nastavenou na sqlite3.Row."""
-    conn = sqlite3.connect(Config.DATABASE_PATH, check_same_thread=False)
+    """Vrátí spojení do databáze s row_factory nastavenou na sqlite3.Row, WAL režimem a busy timeoutem."""
+    conn = sqlite3.connect(Config.DATABASE_PATH, timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
     return conn
 
 
@@ -136,13 +138,49 @@ def init_db():
         if "reply_rating" not in existing_hr_cols:
             cursor.execute("ALTER TABLE hr_candidates ADD COLUMN reply_rating TEXT DEFAULT ''")
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS email_send_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lead_id INTEGER,
+                recipient TEXT NOT NULL,
+                subject TEXT,
+                dry_run INTEGER DEFAULT 0,
+                sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # Indexy
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_portal_id ON leads(portal_lead_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_sector ON leads(sector)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_country ON leads(country)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_leads_follow_up ON leads(follow_up_due_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_log_sent_at ON email_send_log(sent_at)")
         
+        conn.commit()
+        conn.close()
+
+
+def count_recent_sent_emails(hours: int = 1) -> int:
+    """Spočítá reálně odeslané (non-dry-run) e-maily za posledních N hodin."""
+    cutoff = (datetime.now() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_db_connection()
+    row = conn.execute(
+        "SELECT COUNT(*) FROM email_send_log WHERE dry_run = 0 AND sent_at >= ?",
+        (cutoff,),
+    ).fetchone()
+    conn.close()
+    return int(row[0]) if row else 0
+
+
+def log_email_send(lead_id: int, recipient: str, subject: str, dry_run: bool = False):
+    """Zaznamená odeslání e-mailu do auditního logu pro hlídání rate limitů."""
+    with _db_lock:
+        conn = get_db_connection()
+        conn.execute(
+            "INSERT INTO email_send_log (lead_id, recipient, subject, dry_run, sent_at) VALUES (?, ?, ?, ?, ?)",
+            (lead_id, recipient, subject, 1 if dry_run else 0, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+        )
         conn.commit()
         conn.close()
 

@@ -99,9 +99,8 @@ class SocialPublisher:
                     update_social_post_status(post["id"], "PUBLISHED")
                     return True, "Publikováno na X (Twitter) přes X API v2"
 
-            # Pokud API token ještě není vyplněn v /nastaveni, přepneme do stavu PUBLISHED (fronta odeslána)
-            update_social_post_status(post["id"], "PUBLISHED")
-            return True, "Odsouhlaseno a označeno jako publikováno (pro přímý auto-post doplňte API token v Nastavení)"
+            # Pokud API token není vyplněn nebo API nevrátilo 200/201, NEOznačujeme jako publikováno
+            return False, f"API token pro {platform or 'síť'} není nastaven nebo publikace selhala — příspěvek nebyl publikován."
         except Exception as e:
             return False, f"Chyba při publikaci: {e}"
 

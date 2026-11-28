@@ -10,6 +10,10 @@ Webový řídicí systém FUS — Fucking Unicorn Software (wattino.cz)
   6. API (/api-pro-it) & Nastavení (/nastaveni)
 - Hlavní stránka s minimem textu a interaktivní mapou všech oslovených VZ, potenciálních zakázek a poptávek Wattino (barevně rozlišených).
 """
+import base64
+import hashlib
+import hmac
+import html
 import json
 import urllib.parse
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -696,6 +700,77 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 
+ALLOWED_SETTINGS_KEYS = {
+    "EMAIL_PASSWORD",
+    "NOTIFY_EMAIL",
+    "TREETINO_CATALOG_URL",
+    "HR_ONEPAGER_CS_URL",
+    "HR_ONEPAGER_EN_URL",
+    "HR_DAILY_TARGET",
+    "META_ACCESS_TOKEN",
+    "LINKEDIN_ACCESS_TOKEN",
+    "X_API_KEY",
+    "EPOPTAVKA_USER",
+    "EPOPTAVKA_PASSWORD",
+    "AAAPOPTAVKA_USER",
+    "AAAPOPTAVKA_PASSWORD",
+}
+
+SECRET_SETTINGS_KEYS = {
+    "EMAIL_PASSWORD",
+    "META_ACCESS_TOKEN",
+    "LINKEDIN_ACCESS_TOKEN",
+    "X_API_KEY",
+    "EPOPTAVKA_PASSWORD",
+    "AAAPOPTAVKA_PASSWORD",
+}
+
+
+def _esc(val: Any) -> str:
+    return html.escape(str(val if val is not None else ""), quote=True)
+
+
+def _safe_return_url(url: str) -> str:
+    u = (url or "/").strip()
+    if u.startswith("/") and not u.startswith("//") and "\r" not in u and "\n" not in u:
+        return u
+    return "/"
+
+
+def _safe_http_url(url: str) -> str:
+    u = (url or "").strip()
+    if not u:
+        return ""
+    parsed = urllib.parse.urlparse(u)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return u
+    return ""
+
+
+def _is_loopback(ip: str) -> bool:
+    return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+def _verify_admin_credentials(username: str, password: str) -> bool:
+    expected_user = Config.ADMIN_USERNAME or "admin"
+    if not hmac.compare_digest(username, expected_user):
+        return False
+
+    pw_hash = (Config.ADMIN_PASSWORD_HASH or "").strip()
+    if pw_hash:
+        parts = pw_hash.split("$")
+        if len(parts) == 3 and parts[0] == "pbkdf2_sha256":
+            salt, expected_hex = parts[1], parts[2]
+            derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 200_000).hex()
+            return hmac.compare_digest(derived, expected_hex)
+        return False
+
+    if Config.ADMIN_PASSWORD:
+        return hmac.compare_digest(password, Config.ADMIN_PASSWORD)
+
+    return False
+
+
 def _read_env_dict() -> Dict[str, str]:
     env: Dict[str, str] = {}
     path = ENV_PATH if ENV_PATH.exists() else BASE_DIR / ".env.example"
@@ -712,10 +787,18 @@ def _read_env_dict() -> Dict[str, str]:
 def _save_env_dict(data: Dict[str, str]):
     env = _read_env_dict()
     for k, v in data.items():
-        env[k] = v
+        if k not in ALLOWED_SETTINGS_KEYS:
+            continue
+        clean_v = str(v or "").replace("\r", "").replace("\n", "").replace('"', "")
+        # Prázdná hodnota u tajného pole zachová původní heslo/token
+        if k in SECRET_SETTINGS_KEYS and not clean_v:
+            continue
+        env[k] = clean_v
     with open(ENV_PATH, "w", encoding="utf-8") as f:
         for k, v in env.items():
-            f.write(f'{k}="{v}"\n')
+            safe_v = str(v).replace("\r", "").replace("\n", "").replace('"', "")
+            f.write(f'{k}="{safe_v}"\n')
+    Config.reload()
 
 
 def _render_reply_evaluation_box(
@@ -752,40 +835,45 @@ def _render_reply_evaluation_box(
     btn_o_style = "background:#ea580c; color:#ffffff; border:2px solid #7c2d12;" if rt == "MAYBE" else "background:#ffffff; color:#c2410c; border:1.5px solid #ea580c;"
     btn_r_style = "background:#dc2626; color:#ffffff; border:2px solid #7f1d1d;" if rt == "NOT_INTERESTED" else "background:#ffffff; color:#b91c1c; border:1.5px solid #dc2626;"
 
+    safe_sender = _esc(sender_label)
+    safe_reply = _esc(reply_text)
+    safe_return = _esc(_safe_return_url(return_url))
+    safe_source = _esc(source_type)
+
     return f"""
     <div style="margin-top:8px; padding:10px 12px; border-radius:7px; background:{bg_col}; border:1px solid {border_col}; border-left:4px solid {border_col};">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:5px;">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:#09090b;">💬 {sender_label}</span>
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase; color:#09090b;">💬 {safe_sender}</span>
             {status_chip}
         </div>
         <div style="font-size:12.5px; color:#09090b; line-height:1.45; font-weight:500; margin-bottom:8px;">
-            „{reply_text}“
+            „{safe_reply}“
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span style="font-size:11px; font-weight:600; color:#52525b; margin-right:2px;">Ohodnotit případ:</span>
             <form method="POST" action="/api/rate-reply" style="display:inline;">
-                <input type="hidden" name="source_type" value="{source_type}">
-                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="source_type" value="{safe_source}">
+                <input type="hidden" name="item_id" value="{int(item_id)}">
                 <input type="hidden" name="rating" value="INTERESTED">
-                <input type="hidden" name="return_url" value="{return_url}">
+                <input type="hidden" name="return_url" value="{safe_return}">
                 <button type="submit" style="{btn_g_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
                     ● Mají zájem
                 </button>
             </form>
             <form method="POST" action="/api/rate-reply" style="display:inline;">
-                <input type="hidden" name="source_type" value="{source_type}">
-                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="source_type" value="{safe_source}">
+                <input type="hidden" name="item_id" value="{int(item_id)}">
                 <input type="hidden" name="rating" value="MAYBE">
-                <input type="hidden" name="return_url" value="{return_url}">
+                <input type="hidden" name="return_url" value="{safe_return}">
                 <button type="submit" style="{btn_o_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
                     ● Hezké, ale...
                 </button>
             </form>
             <form method="POST" action="/api/rate-reply" style="display:inline;">
-                <input type="hidden" name="source_type" value="{source_type}">
-                <input type="hidden" name="item_id" value="{item_id}">
+                <input type="hidden" name="source_type" value="{safe_source}">
+                <input type="hidden" name="item_id" value="{int(item_id)}">
                 <input type="hidden" name="rating" value="NOT_INTERESTED">
-                <input type="hidden" name="return_url" value="{return_url}">
+                <input type="hidden" name="return_url" value="{safe_return}">
                 <button type="submit" style="{btn_r_style} padding:4px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
                     ● Nezájem
                 </button>
@@ -878,12 +966,69 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
+    def _check_api_auth(self) -> bool:
+        """Ověří Bearer token pro všechny /api/v1/* endpointy (mimo /api/v1/health)."""
+        expected = (Config.API_AUTH_TOKEN or "").strip()
+        if not expected:
+            self._send_json(503, {"error": "API_AUTH_TOKEN není nakonfigurován na serveru."})
+            return False
+
+        auth_header = self.headers.get("Authorization", "")
+        if not auth_header.startswith("Bearer "):
+            self._send_json(401, {"error": "Chybí Authorization: Bearer <token>."})
+            return False
+
+        token = auth_header[7:].strip()
+        if not hmac.compare_digest(token, expected):
+            self._send_json(403, {"error": "Neplatný API token."})
+            return False
+        return True
+
+    def _check_ui_auth(self) -> bool:
+        """Ověří HTTP Basic Auth pro dashboard. Bez hesla povolí přístup pouze z localhostu."""
+        has_password = bool((Config.ADMIN_PASSWORD or "").strip() or (Config.ADMIN_PASSWORD_HASH or "").strip())
+        client_ip = self.client_address[0] if self.client_address else ""
+
+        if not has_password:
+            if _is_loopback(client_ip):
+                return True
+            self.send_response(503)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"Dashboard authentication is not configured (set ADMIN_PASSWORD or ADMIN_PASSWORD_HASH).")
+            return False
+
+        auth_header = self.headers.get("Authorization", "")
+        if auth_header.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                if ":" in decoded:
+                    user, pw = decoded.split(":", 1)
+                    if _verify_admin_credentials(user, pw):
+                        return True
+            except Exception:
+                pass
+
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="FUS Dashboard"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"Authentication required.")
+        return False
+
     def do_OPTIONS(self):
         self._send_json(200, {"ok": True})
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        if path.startswith("/api/v1/"):
+            if not self._check_api_auth():
+                return
+        else:
+            if not self._check_ui_auth():
+                return
 
         if path.startswith("/api/v1/leads/") and path.endswith("/link-quote"):
             parts = path.strip("/").split("/")
@@ -893,10 +1038,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
 
                 quote_id = payload.get("quote_id") or payload.get("external_quote_id") or ""
-                quote_url = payload.get("quote_url", "")
+                raw_quote_url = payload.get("quote_url", "")
+                quote_url = _safe_http_url(raw_quote_url) if raw_quote_url else ""
+                if raw_quote_url and not quote_url:
+                    return self._send_json(400, {"error": "Neplatné quote_url (povoleno pouze http/https)."})
                 amount = payload.get("quote_amount", "")
                 brand = payload.get("brand", "Treetino")
-                auto_send = payload.get("auto_send", True)
+                auto_send = bool(payload.get("auto_send", True))
 
                 link_external_quote(lead_id, quote_id, quote_url, amount, brand)
 
@@ -930,7 +1078,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         subject_cs=bilingual["subject_cs"],
                         body_cs=bilingual["body_cs"]
                     )
-                    if Mailer().send_offer(lead_dict["client_email"], bilingual["subject"], bilingual["body_text"], bilingual["body_html"], lead_id):
+                    if not Config.DRY_RUN and Mailer().send_offer(lead_dict["client_email"], bilingual["subject"], bilingual["body_text"], bilingual["body_html"], lead_id):
                         mark_offer_sent(lead_id)
                         sent_now = True
 
@@ -939,6 +1087,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "lead_id": lead_id,
                     "brand": brand,
                     "offer_sent": sent_now,
+                    "dry_run": Config.DRY_RUN,
                     "quote_id": quote_id
                 })
             except Exception as e:
@@ -951,7 +1100,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             source_type = params.get("source_type", ["LEAD"])[0]
             item_id = int(params.get("item_id", ["0"])[0])
             rating = params.get("rating", ["INTERESTED"])[0]
-            return_url = params.get("return_url", ["/"])[0]
+            return_url = _safe_return_url(params.get("return_url", ["/"])[0])
             if item_id > 0:
                 from database import rate_reply
                 rate_reply(source_type, item_id, rating)
@@ -1023,14 +1172,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
-        # REST API endpoints
+        # Public health check endpoint
         if path == "/api/v1/health":
             return self._send_json(200, {
                 "status": "ACTIVE",
                 "service": "FUS — Treetino & Wattino",
                 "domain": "wattino.cz",
-                "timestamp": datetime.now().isoformat()
+                "dry_run": Config.DRY_RUN,
+                "timestamp": datetime.now().isoformat(),
             })
+
+        if path.startswith("/api/v1/"):
+            if not self._check_api_auth():
+                return
+        else:
+            if not self._check_ui_auth():
+                return
 
         if path == "/api/v1/stats":
             return self._send_json(200, get_detailed_stats())
@@ -1767,7 +1924,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
             env = _read_env_dict()
-            saved_alert = '<div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; padding:10px 14px; border-radius:6px; margin-bottom:16px; font-size:13px; font-weight:600;">Nastavení bylo uloženo.</div>' if "ulozeno" in query else ""
+            saved_alert = '<div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; padding:10px 14px; border-radius:6px; margin-bottom:16px; font-size:13px; font-weight:600;">Nastavení bylo uloženo a načteno do běžící konfigurace.</div>' if "ulozeno" in query else ""
+
+            def _secret_placeholder(key: str) -> str:
+                return "Nastaveno (ponechte prázdné pro zachování)" if env.get(key) else "Nenastaveno"
 
             settings_html = f"""
             <div class="page-bar">
@@ -1782,62 +1942,62 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 <form method="POST" action="/ulozit-nastaveni">
                     <div style="margin-bottom:14px;">
                         <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">Odkaz na PDF Katalog Treetino (pro potenciální zakázky bez vyčísleného výkonu)</label>
-                        <input type="text" name="treetino_catalog_url" value="{env.get('TREETINO_CATALOG_URL', 'https://www.treetino.eu/katalog-treetino-2026.pdf')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                        <input type="text" name="treetino_catalog_url" value="{_esc(env.get('TREETINO_CATALOG_URL', 'https://www.treetino.eu/katalog-treetino-2026.pdf'))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">HR One-Pager CZ (PDF pro české/slovenské obchodníky)</label>
-                            <input type="text" name="hr_onepager_cs_url" value="{env.get('HR_ONEPAGER_CS_URL', 'https://www.treetino.eu/one-pager-obchodnici-cz.pdf')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="text" name="hr_onepager_cs_url" value="{_esc(env.get('HR_ONEPAGER_CS_URL', 'https://www.treetino.eu/one-pager-obchodnici-cz.pdf'))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">HR One-Pager EN (PDF pro zahraniční EU obchodníky)</label>
-                            <input type="text" name="hr_onepager_en_url" value="{env.get('HR_ONEPAGER_EN_URL', 'https://www.treetino.eu/one-pager-sales-en.pdf')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="text" name="hr_onepager_en_url" value="{_esc(env.get('HR_ONEPAGER_EN_URL', 'https://www.treetino.eu/one-pager-sales-en.pdf'))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                     </div>
                     <div style="margin-bottom:14px;">
                         <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">HR oddělení — Minimální denní počet oslovených obchodníků v EU</label>
-                        <input type="number" name="hr_daily_target" value="{env.get('HR_DAILY_TARGET', '20')}" min="1" max="200" style="width:160px; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                        <input type="number" name="hr_daily_target" value="{_esc(env.get('HR_DAILY_TARGET', '20'))}" min="1" max="200" style="width:160px; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-bottom:14px;">
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">Meta Token (IG + FB stránka)</label>
-                            <input type="password" name="meta_access_token" value="{env.get('META_ACCESS_TOKEN', '')}" placeholder="Volitelné API pro auto-post" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="password" name="meta_access_token" value="" placeholder="{_secret_placeholder('META_ACCESS_TOKEN')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">LinkedIn Access Token</label>
-                            <input type="password" name="linkedin_access_token" value="{env.get('LINKEDIN_ACCESS_TOKEN', '')}" placeholder="Volitelné API pro auto-post" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="password" name="linkedin_access_token" value="" placeholder="{_secret_placeholder('LINKEDIN_ACCESS_TOKEN')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">X (Twitter) API Key</label>
-                            <input type="password" name="x_api_key" value="{env.get('X_API_KEY', '')}" placeholder="Volitelné API pro auto-post" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="password" name="x_api_key" value="" placeholder="{_secret_placeholder('X_API_KEY')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                     </div>
                     <div style="margin-bottom:14px;">
                         <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">Notifikační e-mail (alarm při odpovědi)</label>
-                        <input type="text" name="notify_email" value="{env.get('NOTIFY_EMAIL', 'info@wattino.eu')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                        <input type="text" name="notify_email" value="{_esc(env.get('NOTIFY_EMAIL', 'info@wattino.eu'))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                     </div>
                     <div style="margin-bottom:14px;">
                         <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">Heslo k portaly@wattino.eu</label>
-                        <input type="password" name="email_password" value="{env.get('EMAIL_PASSWORD', '')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                        <input type="password" name="email_password" value="" placeholder="{_secret_placeholder('EMAIL_PASSWORD')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">ePoptávka.cz — Login</label>
-                            <input type="text" name="epoptavka_user" value="{env.get('EPOPTAVKA_USER', '')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="text" name="epoptavka_user" value="{_esc(env.get('EPOPTAVKA_USER', ''))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">ePoptávka.cz — Heslo</label>
-                            <input type="password" name="epoptavka_password" value="{env.get('EPOPTAVKA_PASSWORD', '')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="password" name="epoptavka_password" value="" placeholder="{_secret_placeholder('EPOPTAVKA_PASSWORD')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:20px;">
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">AAAPoptávka.cz — Login</label>
-                            <input type="text" name="aaapoptavka_user" value="{env.get('AAAPOPTAVKA_USER', '')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="text" name="aaapoptavka_user" value="{_esc(env.get('AAAPOPTAVKA_USER', ''))}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                         <div>
                             <label style="display:block; font-size:12px; font-weight:600; margin-bottom:6px; color:#09090b;">AAAPoptávka.cz — Heslo</label>
-                            <input type="password" name="aaapoptavka_password" value="{env.get('AAAPOPTAVKA_PASSWORD', '')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
+                            <input type="password" name="aaapoptavka_password" value="" placeholder="{_secret_placeholder('AAAPOPTAVKA_PASSWORD')}" style="width:100%; padding:9px 12px; background:#ffffff; border:1px solid #d4d4d8; color:#09090b; border-radius:6px; font-family:inherit;">
                         </div>
                     </div>
                     <button type="submit" style="background:#09090b; color:#ffffff; border:none; padding:10px 20px; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer;">Uložit konfiguraci</button>

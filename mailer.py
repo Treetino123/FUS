@@ -1,6 +1,7 @@
 """
 Odesílač e-mailových nabídek přes SMTP (portaly@wattino.eu)
 """
+import logging
 import smtplib
 import uuid
 from email.mime.multipart import MIMEMultipart
@@ -8,6 +9,9 @@ from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 from typing import Dict, Any
 from config import Config
+from database import count_recent_sent_emails, log_email_send
+
+logger = logging.getLogger("fus.mailer")
 
 
 class Mailer:
@@ -23,13 +27,29 @@ class Mailer:
                    lead_id: int) -> bool:
         """
         Odešle nabídku klientovi jako MIME multipart e-mail (text + HTML).
+        V režimu DRY_RUN pouze zaloguje odeslání bez reálného SMTP spojení.
         """
-        if not self.password:
-            print("[MAILER] Chyba: Heslo k SMTP není nastaveno.")
-            return False
-
         if not to_email or "@" not in to_email:
             print(f"[MAILER] Neplatná cílová adresa klienta: {to_email}")
+            return False
+
+        if Config.DRY_RUN:
+            logger.info("[DRY_RUN] Přeskakuji odeslání e-mailu pro lead #%s na %s | Předmět: %s", lead_id, to_email, subject)
+            log_email_send(lead_id, to_email, subject, dry_run=True)
+            return True
+
+        # Bezpečnostní rate-limit proti spálení reputace domény
+        sent_1h = count_recent_sent_emails(hours=1)
+        if sent_1h >= Config.MAX_EMAILS_PER_HOUR:
+            logger.warning("Rate limit dosažen: %s/%s e-mailů za poslední hodinu.", sent_1h, Config.MAX_EMAILS_PER_HOUR)
+            return False
+        sent_24h = count_recent_sent_emails(hours=24)
+        if sent_24h >= Config.MAX_EMAILS_PER_DAY:
+            logger.warning("Denní rate limit dosažen: %s/%s e-mailů za 24h.", sent_24h, Config.MAX_EMAILS_PER_DAY)
+            return False
+
+        if not self.password:
+            logger.error("Heslo k SMTP není nastaveno.")
             return False
 
         # Vytvoření zprávy
@@ -75,7 +95,8 @@ class Mailer:
             except Exception as e_imap:
                 print(f"[MAILER] Poznámka k uložení do 'sent': {e_imap}")
 
-            print(f"[MAILER] Nabídka úspěšně odeslána na {to_email}")
+            log_email_send(lead_id, to_email, subject, dry_run=False)
+            logger.info("Nabídka úspěšně odeslána na %s (lead #%s)", to_email, lead_id)
             return True
 
         except Exception as e:
