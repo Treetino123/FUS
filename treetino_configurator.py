@@ -230,7 +230,7 @@ def translate_tender_to_czech(title_orig: str, desc_orig: str, country: str) -> 
         try:
             import google.generativeai as genai
             genai.configure(api_key=Config.GEMINI_API_KEY)
-            model = genai.GenerativeModel("gemini-1.5-flash")
+            model = genai.GenerativeModel("gemini-3.8-flash")
             prompt = (
                 f"Přelož následující název a popis veřejné zakázky ze státu {c_code} do profesionální češtiny.\n"
                 f"NÁZEV: {title_orig}\nPOPIS: {desc_orig}\n"

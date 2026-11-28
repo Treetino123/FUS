@@ -1,0 +1,14 @@
+{
+  "package_id": "com.treetino.headsupceo",
+  "edition": "202601",
+  "name": "Heads-Up CEO",
+  "version": "1.0.0",
+  "min_app_version": "0.1.0",
+  "tagline": "Control your AI employee swarm & Telegram from Even G2",
+  "description": "Paperclip-style multi-agent executive HUD for Even Realities G2 smart glasses with bidirectional Telegram sync and hands-free voice delegation.",
+  "author": "Treetino",
+  "entrypoint": "index.html",
+  "permissions": [
+    "g2-microphone"
+  ]
+}
