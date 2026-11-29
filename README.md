@@ -3,8 +3,13 @@
 **A Paperclip-style multi-agent Swarm OS for Even Realities G2 smart glasses, Web/Phone HQ, and Telegram.**
 
 > **Heads Up: Even Realities Hackathon (Nov 2026)**
-> **Primary Track:** `Track 04 · AI Assistants & Work` · **Bonus:** `Best Telegram Integration`
+> **Primary Track:** `Track 04 · AI Assistants & Work` · **Secondary Track:** `Track 01 · Messaging & News` (Bidirectional Telegram Integration)
 > **SDK:** `@evenrealities/even_hub_sdk@0.0.16` · **Stack:** TypeScript + Vite 6 · FastAPI + WebSockets · SQLite (WAL) · Telegram Bot API
+> **Interactive Pitch Deck:** [`pitch/index.html`](pitch/index.html)
+
+### Built During the Hackathon (Nov 23–29, 2026) vs. Pre-Existing Code
+- **Pre-existing (before Nov 23):** Treetino's internal EU solar tender sizing helper (`treetino_configurator.py`) and bilingual Czech/English bid template (`offer_generator.py`), originally built for Treetino's own energy business.
+- **Built during the hackathon (Nov 23–29):** The entire **Heads-Up CEO** platform — Even Realities G2 hardware driver (`even-hud/src/g2.ts` on `@evenrealities/even_hub_sdk@0.0.16`), `576 × 288` monochrome HUD + browser simulator, R1 Ring & temple gesture controls, push-to-talk 16kHz PCM voice pipeline & self-voice isolation, multi-agent **Swarm OS** runtime (`swarm/`), autonomous drivers (Solana wallet `±$50` guardrail, X/Twitter signal radar, EU TED tender scout, web/news watchers), 3D spatial Boardroom, 5-second Undo commit queue, bidirectional Telegram sync (`swarm/telegram_bridge.py`), and 15 automated E2E tests.
 
 ---
 
