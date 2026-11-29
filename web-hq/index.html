@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heads-Up CEO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --fg: #fafafa;
+      --muted: rgba(255, 255, 255, 0.45);
+      --soft: rgba(255, 255, 255, 0.65);
+      --line: rgba(255, 255, 255, 0.1);
+      --accent: #8ec5ff;
+      --blue: rgb(24, 61, 137);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: var(--bg); color: var(--fg); }
+    body {
+      font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    .glow {
+      position: fixed; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 55% 65% at 92% 0%, rgba(24, 61, 137, 0.42), transparent 70%),
+        radial-gradient(ellipse 45% 50% at 0% 100%, rgba(24, 61, 137, 0.14), transparent 70%);
+    }
+    .container {
+      position: relative;
+      margin: 0 auto;
+      width: calc(100% - 48px);
+      max-width: 1400px;
+    }
+    @media (min-width: 1024px) { .container { width: calc(100% - 200px); } }
+    @media (min-width: 1280px) { .container { width: calc(100% - 400px); } }
+    .guides {
+      position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+      pointer-events: none; border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+      width: calc(100% - 48px); max-width: 1400px;
+      mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
+    }
+    @media (min-width: 1024px) { .guides { width: calc(100% - 200px); } }
+    @media (min-width: 1280px) { .guides { width: calc(100% - 400px); } }
+
+    header { padding: 28px 0; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .wordmark { font-size: 17px; font-weight: 500; letter-spacing: -0.02em; }
+    .wordmark span { color: var(--muted); }
+    .nav-right { display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
+    .nav-right a { color: var(--soft); text-decoration: none; transition: color .2s; }
+    .nav-right a:hover { color: var(--fg); }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-right: 8px; vertical-align: middle; }
+    .dot.on { background: var(--accent); box-shadow: 0 0 12px rgba(142, 197, 255, 0.7); }
+
+    .mark { display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; }
+    .mark .i { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .mark .l { width: 32px; height: 1px; background: rgba(255, 255, 255, 0.2); }
+    .mark .t { color: var(--muted); }
+
+    .hero { padding: 96px 0 80px; }
+    h1 {
+      margin-top: 24px;
+      font-size: clamp(2.1rem, 4.4vw, 4.25rem);
+      line-height: 1.06;
+      font-weight: 500;
+      letter-spacing: -0.04em;
+      max-width: 15ch;
+    }
+    .accent { color: var(--accent); text-shadow: 0 0 40px rgba(77, 141, 255, 0.45); }
+    .lede { margin-top: 24px; max-width: 40ch; font-size: 18px; line-height: 1.5; color: var(--soft); letter-spacing: -0.01em; }
+    .actions { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      border-radius: 12px; padding: 13px 22px;
+      font: 500 15px 'DM Sans', sans-serif; color: var(--fg);
+      cursor: pointer; text-decoration: none; transition: all .2s; white-space: nowrap;
+    }
+    .btn-primary { background: var(--blue); border: 1px solid transparent; box-shadow: 0 0 32px rgba(77, 141, 255, 0.35); }
+    .btn-primary:hover { box-shadow: 0 0 44px rgba(77, 141, 255, 0.6); }
+    .btn-secondary { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.2); backdrop-filter: blur(12px); }
+    .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.07); }
+
+    .ask { margin-top: 56px; max-width: 640px; position: relative; }
+    .ask input {
+      width: 100%; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px; padding: 16px 120px 16px 18px; color: var(--fg);
+      font: 400 16px 'DM Sans', sans-serif; outline: none; transition: border-color .2s;
+    }
+    .ask input::placeholder { color: rgba(255, 255, 255, 0.35); }
+    .ask input:focus { border-color: rgba(142, 197, 255, 0.6); }
+    .ask button {
+      position: absolute; right: 6px; top: 6px; bottom: 6px;
+      border: none; border-radius: 9px; padding: 0 16px; background: rgba(255, 255, 255, 0.08);
+      color: var(--fg); font: 500 14px 'DM Sans', sans-serif; cursor: pointer;
+    }
+    .ask button:hover { background: rgba(255, 255, 255, 0.14); }
+    .ask-note { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 18px; }
+
+    section.chapter { padding: 80px 0; border-top: 1px solid var(--line); }
+    .chapter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+    h2 { margin-top: 20px; font-size: clamp(1.75rem, 2.8vw, 2.75rem); font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; }
+
+    .row {
+      display: grid; grid-template-columns: 140px 1fr auto; gap: 32px; align-items: start;
+      padding: 28px 0; border-top: 1px solid var(--line);
+      transition: opacity .4s;
+    }
+    .row:last-child { border-bottom: 1px solid var(--line); }
+    @media (max-width: 860px) { .row { grid-template-columns: 1fr; gap: 12px; } }
+    .who { font-size: 14px; color: var(--muted); padding-top: 4px; }
+    .who.urgent { color: var(--accent); }
+    .what h3 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.25; }
+    .what p { margin-top: 8px; font-size: 15px; line-height: 1.55; color: var(--soft); }
+    .row-actions { display: flex; align-items: center; gap: 4px; padding-top: 2px; }
+    .link {
+      background: none; border: none; cursor: pointer; padding: 9px 12px; border-radius: 10px;
+      font: 500 14px 'DM Sans', sans-serif; color: var(--soft); transition: all .2s;
+    }
+    .link:hover { color: var(--fg); background: rgba(255, 255, 255, 0.05); }
+    .link.go { background: var(--blue); color: var(--fg); box-shadow: 0 0 24px rgba(77, 141, 255, 0.3); padding: 9px 16px; }
+    .link.go:hover { box-shadow: 0 0 36px rgba(77, 141, 255, 0.55); }
+    .empty { padding: 28px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 16px; }
+
+    .team { display: grid; grid-template-columns: repeat(5, 1fr); gap: 32px; }
+    @media (max-width: 1100px) { .team { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .team { grid-template-columns: 1fr; } }
+    .member { border-top: 1px solid var(--line); padding-top: 24px; }
+    .member .name { font-size: 28px; font-weight: 500; letter-spacing: -0.035em; }
+    .member .role { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.4; min-height: 40px; }
+    .member .state { margin-top: 20px; font-size: 14px; color: var(--soft); }
+    .member .budget { margin-top: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .bar { margin-top: 10px; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--accent); }
+    .member .controls { margin-top: 16px; display: flex; gap: 2px; margin-left: -12px; }
+
+    .log { list-style: none; }
+    .log li { display: grid; grid-template-columns: 72px 90px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+    .log li:last-child { border-bottom: 1px solid var(--line); }
+    @media (max-width: 700px) { .log li { grid-template-columns: 56px 1fr; } .log .src { display: none; } }
+    .log .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .log .src { color: var(--muted); }
+    .log .msg { color: var(--soft); }
+
+    footer { padding: 48px 0 64px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="guides"></div>
+
+  <header>
+    <div class="container nav">
+      <div class="wordmark">Heads-Up CEO <span>/ control room</span></div>
+      <div class="nav-right">
+        <span id="tg"><span class="dot"></span>Telegram</span>
+        <a href="http://localhost:5173" target="_blank" rel="noopener">Glasses view ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="container hero">
+      <p class="mark"><span class="i">00</span><span class="l"></span><span class="t">Control room</span></p>
+      <h1 id="headline">Your team is at work.<br /><span class="accent">Nothing needs you.</span></h1>
+      <form class="ask" onsubmit="sendCmd(event)">
+        <input id="ask" autocomplete="off" placeholder="Tell the team something — “Pause Pulse and ask Scout for German tenders”" />
+        <button type="submit">Send</button>
+      </form>
+      <div class="actions" style="margin-top:20px;">
+        <button class="link go" onclick="syncTeam(this)">Sync team now</button>
+        <a class="link" href="http://localhost:5173" target="_blank" rel="noopener" style="text-decoration:none;">Open glasses view ↗</a>
+      </div>
+      <p class="ask-note" id="ask-note"></p>
+    </div>
+
+    <section class="chapter">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <p class="mark"><span class="i">01</span><span class="l"></span><span class="t">Needs you</span></p>
+            <h2 id="queue-title">Decisions</h2>
+          </div>
+        </div>
+        <div id="queue"></div>
+      </div>
+    </section>
+
+    <section class="chapter">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <p class="mark"><span class="i">02</span><span class="l"></span><span class="t">Team</span></p>
+            <h2>Five employees</h2>
+          </div>
+        </div>
+        <div class="team" id="team"></div>
+      </div>
+    </section>
+
+    <section class="chapter">
+      <div class="container">
+        <div class="chapter-head">
+          <div>
+            <p class="mark"><span class="i">03</span><span class="l"></span><span class="t">Activity</span></p>
+            <h2>What just happened</h2>
+          </div>
+        </div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">Heads-Up CEO · Even Realities G2 + Telegram · built by Treetino</div>
+  </footer>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const STATE = {
+      ACTIVE: 'On duty',
+      WORKING: 'Working now',
+      NEEDS_APPROVAL: 'Waiting on you',
+      PAUSED: 'Paused',
+      BUDGET_EXCEEDED: 'Out of budget today',
+    };
+    const SOURCE = {
+      AGENT: 'Employee',
+      CEO_G2_GLASSES: 'You · glasses',
+      CEO_G2_VOICE: 'You · glasses',
+      CEO_TELEGRAM: 'Telegram',
+      CEO_WEB_HQ: 'You · web',
+      CEO_WEB: 'You · web',
+    };
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+    const count = (n, one, many) => `${n <= 10 ? words[n] : n} ${n === 1 ? one : many}`;
+
+    function render(s) {
+      const pending = s.pending_decisions || [];
+      const agents = s.agents || [];
+      const working = agents.filter((a) => a.status !== 'PAUSED' && a.status !== 'BUDGET_EXCEEDED').length;
+
+      document.getElementById('headline').innerHTML =
+        `${esc(count(working, 'employee', 'employees'))} at work.<br/>` +
+        `<span class="accent">${pending.length ? esc(count(pending.length, 'thing needs', 'things need')) + ' you.' : 'Nothing needs you.'}</span>`;
+
+      const tg = document.getElementById('tg');
+      tg.innerHTML = `<span class="dot ${s.telegram_live ? 'on' : ''}"></span>${s.telegram_live ? 'Telegram connected' : 'Telegram offline'}`;
+
+      document.getElementById('queue-title').textContent = pending.length ? `${pending.length} waiting` : 'All clear';
+      document.getElementById('queue').innerHTML = pending.length
+        ? pending.map((d) => `
+          <div class="row">
+            <div class="who ${d.priority === 'URGENT' ? 'urgent' : ''}">${esc(cap(d.agent_codename))}${d.priority === 'URGENT' ? ' · urgent' : ''}</div>
+            <div class="what">
+              <h3>${esc(d.headline)}</h3>
+              <p>${(d.hud_lines || []).map(esc).join('<br/>')}</p>
+            </div>
+            <div class="row-actions">
+              <button class="link go" onclick="resolveDec(${d.id}, 'APPROVED')">Approve</button>
+              ${d.agent_codename !== 'scout' ? `<button class="link" onclick="delegateDec(${d.id})">Hand to Scout</button>` : ''}
+              <button class="link" onclick="resolveDec(${d.id}, 'REJECTED')">Dismiss</button>
+            </div>
+          </div>`).join('')
+        : '<div class="empty">Nothing waiting. The team will reach you when it matters.</div>';
+
+      document.getElementById('team').innerHTML = agents.map((a) => {
+        const pct = Math.min(100, Math.round((a.actions_today / Math.max(1, a.daily_action_limit)) * 100));
+        const paused = a.status === 'PAUSED' || a.status === 'BUDGET_EXCEEDED';
+        return `
+          <div class="member">
+            <div class="name">${esc(a.display_name)}</div>
+            <div class="role">${esc(a.role)}</div>
+            <div class="state"><span class="dot ${paused ? '' : 'on'}"></span>${esc(STATE[a.status] || a.status)}</div>
+            <div class="budget">${a.actions_today} of ${a.daily_action_limit} actions today</div>
+            <div class="bar"><i style="width:${pct}%"></i></div>
+            <div class="controls">
+              <button class="link" onclick="runAgent('${esc(a.codename)}')">Run now</button>
+              <button class="link" onclick="toggleAgent('${esc(a.codename)}')">${paused ? 'Resume' : 'Pause'}</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      const msgs = (s.messages || []).slice(0, 14);
+      document.getElementById('log').innerHTML = msgs.length
+        ? msgs.map((m) => `
+          <li>
+            <span class="time">${esc((m.created_at || '').slice(11, 16))}</span>
+            <span class="src">${esc(SOURCE[m.sender] || cap(m.agent_codename))}</span>
+            <span class="msg">${esc(m.content)}</span>
+          </li>`).join('')
+        : '<li><span class="time">—</span><span class="src"></span><span class="msg">Quiet so far.</span></li>';
+    }
+
+    const post = (url, body) => fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const refresh = async () => render(await (await fetch('/api/v2/hud/state')).json());
+    const resolveDec = (id, action) => post(`/api/v2/decisions/${id}/resolve`, { action, via: 'WEB_HQ' });
+    const delegateDec = (id) => post(`/api/v2/decisions/${id}/delegate`, { target_agent: 'scout', via: 'WEB_HQ' });
+    const runAgent = (code) => post(`/api/v2/agents/${code}/heartbeat`);
+    const toggleAgent = (code) => post(`/api/v2/agents/${code}/toggle`);
+
+    async function syncTeam(btn) {
+      btn.textContent = 'Syncing…';
+      btn.disabled = true;
+      await post('/api/v2/sync');
+      btn.textContent = 'Sync team now';
+      btn.disabled = false;
+    }
+
+    async function sendCmd(e) {
+      e.preventDefault();
+      const el = document.getElementById('ask');
+      const note = document.getElementById('ask-note');
+      const text = el.value.trim();
+      if (!text) return;
+      el.value = '';
+      note.textContent = 'Sending to the team…';
+      const res = await (await post('/api/v2/command', { text, via: 'WEB_HQ' })).json();
+      note.textContent = (res.results || []).map((r) => r.reply).filter(Boolean).join(' ') || 'Sent.';
+    }
+
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/hud`);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'hud_update') render(msg.payload);
+    };
+    ws.onclose = () => setInterval(refresh, 4000);
+    refresh();
+  </script>
+</body>
+</html>

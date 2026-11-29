@@ -174,7 +174,7 @@ def _generate_with_gemini(client_name: str, location: str, description: str) -> 
     genai.configure(api_key=Config.GEMINI_API_KEY)
     
     # Použijeme stabilní model Gemini
-    model = genai.GenerativeModel("gemini-1.5-flash", system_instruction=WATTINO_SYSTEM_PROMPT)
+    model = genai.GenerativeModel("gemini-3.8-flash", system_instruction=WATTINO_SYSTEM_PROMPT)
     
     user_prompt = f"""
 Nová poptávka z portálu:

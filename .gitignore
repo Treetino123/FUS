@@ -3,6 +3,9 @@
 leads.db
 leads.db-wal
 leads.db-shm
+swarm.db
+swarm.db-wal
+swarm.db-shm
 .sessions/
 
 # Python
@@ -14,3 +17,11 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Node / Even Hub HUD
+even-hud/node_modules/
+even-hud/dist/
+*.ehpk
+
+# Local demo video exports
+demo/
