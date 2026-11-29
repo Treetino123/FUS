@@ -22,3 +22,6 @@ __pycache__/
 even-hud/node_modules/
 even-hud/dist/
 *.ehpk
+
+# Local demo video exports
+demo/

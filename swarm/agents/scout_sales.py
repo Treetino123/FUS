@@ -45,6 +45,8 @@ class ScoutAgent(BaseAgent):
                     f"TED URL: {t.get('detail_url', '')}"
                 ),
                 "proposed_action_type": "DRAFT_TENDER_BID",
+                "action_verb": "Draft",
+                "action_mode": "DRAFT",
                 "proposed_payload": {
                     "lead_id": t.get("id"),
                     "portal_lead_id": t.get("portal_lead_id"),
@@ -58,7 +60,7 @@ class ScoutAgent(BaseAgent):
             })
         return cards
 
-    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+    def execute_with_artifact(self, decision: Dict[str, Any], note: str = "", agent_row=None):
         from datetime import datetime
         from config import Config
         from database import get_db_connection, mark_offer_sent, schedule_offer
@@ -76,7 +78,7 @@ class ScoutAgent(BaseAgent):
         )
 
         lead_id = payload.get("lead_id")
-        sent_status = "saved to leads.db"
+        sent_status = "saved to Drafts"
         if lead_id:
             schedule_offer(
                 lead_id,
@@ -95,9 +97,22 @@ class ScoutAgent(BaseAgent):
                     mark_offer_sent(lead_id)
                     sent_status = f"sent to {row['client_email']}"
             elif Config.DRY_RUN:
-                sent_status = "saved to leads.db (DRY_RUN=true)"
+                sent_status = "saved to Drafts (Safe Mode)"
 
-        return f"Scout drafted {payload.get('country', 'EU')} bid: \"{offer['subject'][:64]}\" ({sent_status})."
+        artifact = {
+            "kind": "DRAFT",
+            "title": offer["subject"][:140],
+            "content": f"Subject: {offer['subject']}\n\n{offer['body_text']}\n\n--- Czech Summary ---\n{offer.get('body_cs', '')}",
+            "source_url": payload.get("detail_url", ""),
+            "metadata": {"country": payload.get("country", "EU"), "authority": payload.get("authority", "")},
+            "status": "SENT" if sent_status.startswith("sent to ") else "READY",
+        }
+        summary = f"Scout drafted {payload.get('country', 'EU')} bid: \"{offer['subject'][:64]}\" ({sent_status})."
+        return summary, artifact
+
+    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+        summary, _ = self.execute_with_artifact(decision, note=note)
+        return summary
 
     def handle_directive(self, directive: str, config: Dict[str, Any]) -> Dict[str, Any]:
         cards = self.heartbeat({"limit": 3})

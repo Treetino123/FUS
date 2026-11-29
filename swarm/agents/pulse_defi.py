@@ -64,29 +64,50 @@ class PulseAgent(BaseAgent):
             return []
 
         sym, price_str, chg = top_mover
+        is_manual = bool(config.get("_manual"))
+        # Signal-only guardrail: suppress low-signal hourly noise unless manually triggered
+        if abs(chg) < alert_pct and not is_manual:
+            return []
+
         sign = "+" if chg >= 0 else ""
         priority = "URGENT" if abs(chg) >= alert_pct else "NORMAL"
         return [{
-            "external_key": f"pulse_{sym}_{hour_key}",
+            "external_key": f"pulse_{sym}_{hour_key}" + ("_snap" if is_manual and abs(chg) < alert_pct else ""),
             "priority": priority,
             "headline": f"DeFi: {sym} {price_str} ({sign}{chg:.1f}%)",
             "hud_lines": [
                 " | ".join(lines[:2]),
                 " | ".join(lines[2:4]) if len(lines) > 2 else f"24h top move: {sym} {sign}{chg:.1f}%",
-                f"Action: {'Review threshold move' if abs(chg) >= alert_pct else 'Snapshot recorded'}",
+                f"Action: {'Hit ' + str(alert_pct) + '% guardrail' if abs(chg) >= alert_pct else 'Snapshot · calm'}",
             ],
             "full_detail": "Live Crypto & DeFi Desk Snapshot:\n" + "\n".join(f"• {l}" for l in lines),
             "proposed_action_type": "DEFI_REBALANCE_CHECK",
+            "action_verb": "Save",
+            "action_mode": "SAVE",
             "proposed_payload": {"top_mover": sym, "change_24h": round(chg, 2), "prices": data},
         }]
 
-    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+    def execute_with_artifact(self, decision: Dict[str, Any], note: str = "", agent_row=None):
         payload = decision.get("proposed_payload") or {}
         sym = payload.get("top_mover", "ETH")
-        return f"Pulse logged CEO sign-off on {sym} treasury alert ({note or 'approved via HUD'})."
+        artifact = {
+            "kind": "SAVED_BRIEF",
+            "title": decision.get("headline", f"{sym} Crypto Alert"),
+            "content": decision.get("full_detail", "") + (f"\n\nYour note: {note}" if note else ""),
+            "source_url": "",
+            "metadata": payload,
+            "status": "READY",
+        }
+        return f"Pulse saved {sym} alert to your Saved tab.", artifact
+
+    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+        summary, _ = self.execute_with_artifact(decision, note=note)
+        return summary
 
     def handle_directive(self, directive: str, config: Dict[str, Any]) -> Dict[str, Any]:
-        cards = self.heartbeat(config)
+        cfg = dict(config)
+        cfg["_manual"] = True
+        cards = self.heartbeat(cfg)
         if cards:
             return {
                 "reply": f"Pulse live check: {cards[0]['headline']} — pushed to your HUD & Telegram.",

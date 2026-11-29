@@ -49,12 +49,30 @@ class WireAgent(BaseAgent):
                 ],
                 "full_detail": f"{title}\nSource: {source}\nLink: {link}",
                 "proposed_action_type": "INTEL_BRIEF",
+                "action_verb": "Save",
+                "action_mode": "SAVE",
                 "proposed_payload": {"title": title, "source": source, "link": link},
             })
         return cards
 
+    def execute_with_artifact(self, decision: Dict[str, Any], note: str = "", agent_row=None):
+        payload = decision.get("proposed_payload") or {}
+        title = payload.get("title") or decision.get("headline", "News Brief")
+        source = payload.get("source") or "News"
+        link = payload.get("link") or ""
+        artifact = {
+            "kind": "SAVED_BRIEF",
+            "title": title,
+            "content": f"{title}\n\nSource: {source}" + (f"\nYour note: {note}" if note else ""),
+            "source_url": link,
+            "metadata": {"source": source},
+            "status": "READY",
+        }
+        return "Wire saved intel brief & link to your Saved tab.", artifact
+
     def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
-        return f"Wire archived intel brief & saved to company memory."
+        summary, _ = self.execute_with_artifact(decision, note=note)
+        return summary
 
     def handle_directive(self, directive: str, config: Dict[str, Any]) -> Dict[str, Any]:
         cards = self.heartbeat({"topics": [directive[:60]]})

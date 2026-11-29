@@ -45,32 +45,63 @@ class RelayAgent(BaseAgent):
                 pass
         return f"Got it, {sender_name} — I'll follow up shortly."
 
-    def create_incoming_telegram_card(self, sender_name: str, text: str, tg_message_id: int) -> Dict[str, Any]:
+    def create_incoming_telegram_card(
+        self,
+        sender_name: str,
+        text: str,
+        tg_message_id: int,
+        action_mode: str = "SEND",
+        forwarded_from: str = "",
+        chat_id: str = "",
+    ) -> Dict[str, Any]:
         clean_text = " ".join((text or "").split())
-        suggested_reply = self._draft_reply(sender_name, clean_text)
+        who = forwarded_from or sender_name
+        suggested_reply = self._draft_reply(who, clean_text)
+        mode = (action_mode or "SEND").upper()
+        verb = "Draft" if mode == "DRAFT" else "Send"
+        prefix = f"Fwd {who[:14]}" if forwarded_from else f"TG {who[:16]}"
         return {
             "external_key": f"relay_tg_{tg_message_id}",
             "priority": "URGENT",
-            "headline": f"TG {sender_name[:16]}: {clean_text[:22]}",
+            "headline": f"{prefix}: {clean_text[:22]}",
             "hud_lines": [
-                f"From: {sender_name[:36]}",
+                f"From: {who[:36]}",
                 f"Msg: {clean_text[:38]}",
                 f"Draft: {suggested_reply[:36]}",
             ],
-            "full_detail": f"Incoming Telegram message from {sender_name}:\n\"{clean_text}\"\n\nSuggested quick reply:\n\"{suggested_reply}\"",
+            "full_detail": f"Incoming Telegram message from {who}:\n\"{clean_text}\"\n\nSuggested quick reply:\n\"{suggested_reply}\"",
             "proposed_action_type": "SEND_TELEGRAM_REPLY",
+            "action_verb": verb,
+            "action_mode": mode,
             "proposed_payload": {
-                "sender_name": sender_name,
+                "sender_name": who,
                 "original_text": clean_text,
                 "draft_reply": suggested_reply,
                 "reply_to_message_id": tg_message_id,
+                "chat_id": chat_id,
             },
         }
 
-    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+    def execute_with_artifact(self, decision: Dict[str, Any], note: str = "", agent_row=None):
         payload = decision.get("proposed_payload") or {}
         reply_text = note.strip() or payload.get("draft_reply") or "Acknowledged from Even G2."
-        return f"Relay sent reply to {payload.get('sender_name', 'Telegram')}: \"{reply_text[:80]}\""
+        who = payload.get("sender_name", "Telegram")
+        mode = ((agent_row or {}).get("action_mode") or decision.get("action_mode") or "SEND").upper()
+        if mode == "DRAFT":
+            artifact = {
+                "kind": "DRAFT",
+                "title": f"Reply draft to {who}",
+                "content": f"In reply to: \"{payload.get('original_text', '')}\"\n\nDraft:\n{reply_text}",
+                "source_url": "",
+                "metadata": payload,
+                "status": "READY",
+            }
+            return f"Relay saved reply draft for {who} to Drafts.", artifact
+        return f"Relay sent reply to {who}: \"{reply_text[:80]}\"", None
+
+    def execute_decision(self, decision: Dict[str, Any], note: str = "") -> str:
+        summary, _ = self.execute_with_artifact(decision, note=note)
+        return summary
 
     def handle_directive(self, directive: str, config: Dict[str, Any]) -> Dict[str, Any]:
         return {
